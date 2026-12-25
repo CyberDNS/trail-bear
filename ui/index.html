@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>TrailBear 🐻</title>
+<link rel="stylesheet" href="static/leaflet/leaflet.css">
 <style>
   :root {
     --green: #2d7a4f;
@@ -113,7 +114,7 @@
     padding: 8px 11px; border: none; background: #fff; cursor: pointer;
     font-size: 1rem; line-height: 1; color: var(--text-muted); transition: all .15s;
   }
-  .view-btn:first-child { border-right: 1px solid var(--border); }
+  .view-btn:not(:last-child) { border-right: 1px solid var(--border); }
   .view-btn.active { background: var(--green); color: #fff; }
 
   .btn-filter-toggle {
@@ -178,6 +179,28 @@
   .row-badge { display: inline-block; font-size: .63rem; padding: 2px 6px; border-radius: 10px; font-weight: 600; white-space: nowrap; margin-top: 2px; }
   .row-actions { display: flex; gap: 4px; justify-content: flex-end; white-space: nowrap; }
   .trail-table .star { color: #f5a623; font-weight: 700; }
+
+  /* ── Maps ── */
+  /* isolation keeps Leaflet's high z-indexes below the header and the modals */
+  .map { isolation: isolate; background: #eef1ee; font: inherit; }
+  #overviewMap { flex: 1; min-height: 0; border-top: 1px solid var(--border); }
+  [hidden] { display: none !important; }
+  .map-legend { background: rgba(255,255,255,.92); padding: 6px 10px; border-radius: 6px; box-shadow: var(--shadow); font-size: .78rem; line-height: 1.6; }
+  .map-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+  .map-popup strong { display: block; font-size: .92rem; margin-bottom: 4px; }
+  .map-popup .btn-sm { margin-top: 8px; font-size: .82rem; padding: 7px 12px; }
+  #trackMap { height: min(52vh, 440px); border: 1px solid var(--border); border-radius: 8px; }
+  .track-message { padding: 28px 16px; text-align: center; color: var(--text-muted); font-size: .9rem; line-height: 1.5; background: #fafafa; border: 1px dashed var(--border); border-radius: 8px; }
+  .track-notice { margin-top: 10px; padding: 10px 12px; background: var(--brown-light); border-radius: 8px; font-size: .82rem; line-height: 1.45; }
+  .track-notice .btn-sm { display: block; margin-top: 8px; font-size: .8rem; padding: 7px 11px; }
+  .track-stats { margin-top: 10px; font-size: .85rem; display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
+  .track-stats .btn-sm { font-size: .8rem; padding: 7px 11px; }
+  .track-stats table { border-spacing: 0; }
+  .track-stats td { padding: 2px 14px 2px 0; white-space: nowrap; }
+  .track-stats td:first-child { color: var(--text-muted); }
+  .track-bar { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; font-size: .8rem; color: var(--text-muted); }
+  .track-bar .btn-sm { color: var(--text); text-decoration: none; font-size: .8rem; padding: 7px 11px; }
+  .track-bar span { flex: 1 1 160px; }
 
   /* ── Modals ── */
   .overlay {
@@ -352,6 +375,10 @@
     .trail-table { font-size: .82rem; }
     .trail-table td, .trail-table thead th { padding: 8px 10px; }
 
+    /* Track source on its own line, buttons side by side below */
+    .track-bar span { flex-basis: 100%; }
+    .track-bar .btn-sm { flex: 1; text-align: center; white-space: nowrap; }
+
     /* Modal — bottom sheet */
     .overlay { align-items: flex-end; }
     .modal {
@@ -472,6 +499,7 @@
         <div class="view-toggle">
           <button class="view-btn" id="btnCards" onclick="setView('cards')" title="Card view">⊞</button>
           <button class="view-btn" id="btnList"  onclick="setView('list')"  title="List view">☰</button>
+          <button class="view-btn" id="btnMap"   onclick="setView('map')"   title="Map view">🗺</button>
         </div>
         <button class="btn-export" onclick="exportExcel()" title="Export to Excel">
           📥 <span class="btn-export-label">Export</span>
@@ -484,6 +512,7 @@
     <div id="trailContainer">
       <div class="loading">Loading trails… 🐾</div>
     </div>
+    <div id="overviewMap" class="map" hidden></div>
   </main>
 </div>
 
@@ -572,9 +601,10 @@
   <div class="modal" style="width:660px">
     <h2 id="detailModalTitle"></h2>
     <div class="detail-tabs">
-      <button class="tab-btn active" onclick="showTab('tabInfo', event)">Info</button>
-      <button class="tab-btn" onclick="showTab('tabExecs', event)">Hikes</button>
-      <button class="tab-btn" onclick="showTab('tabImps', event)">Impressions</button>
+      <button class="tab-btn active" data-tab="tabInfo" onclick="showTab('tabInfo')">Info</button>
+      <button class="tab-btn" data-tab="tabMap" onclick="showTab('tabMap')">Map</button>
+      <button class="tab-btn" data-tab="tabExecs" onclick="showTab('tabExecs')">Hikes</button>
+      <button class="tab-btn" data-tab="tabImps" onclick="showTab('tabImps')">Impressions</button>
     </div>
 
     <div class="tab-panel active" id="tabInfo">
@@ -583,6 +613,26 @@
         <button class="btn-secondary" onclick="closeModal('detailModal')">Close</button>
         <button class="btn-danger" onclick="deleteCurrentTrail()">Delete</button>
         <button class="btn-primary" onclick="editCurrentTrail()">✎ Edit</button>
+      </div>
+    </div>
+
+    <div class="tab-panel" id="tabMap">
+      <div id="trackMessage" class="track-message"></div>
+      <div id="trackMap" class="map" hidden></div>
+      <div id="trackStats" class="track-stats" hidden></div>
+      <div id="trackNotice" class="track-notice" hidden>
+        <span id="trackNoticeText"></span>
+        <button class="btn-sm" id="useLinkBtn" onclick="useFoundLink()">Use the working link</button>
+      </div>
+      <div class="track-bar">
+        <span id="trackSource"></span>
+        <button class="btn-sm" id="trackRefresh" onclick="refreshTrack()">↻ Fetch again</button>
+        <button class="btn-sm" onclick="document.getElementById('trackFile').click()">⬆ Upload</button>
+        <a class="btn-sm" id="trackDownload" download hidden>⬇ Download</a>
+        <input type="file" id="trackFile" accept=".gpx,application/gpx+xml" hidden onchange="uploadTrack(this)">
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" onclick="closeModal('detailModal')">Close</button>
       </div>
     </div>
 
@@ -606,6 +656,7 @@
   </div>
 </div>
 
+<script src="static/leaflet/leaflet.js"></script>
 <script>
 // ── State ─────────────────────────────────────────────────────────────────
 let currentTrailId = null;
@@ -620,6 +671,10 @@ function setView(mode) {
   localStorage.setItem('trailbear-view', mode);
   document.getElementById('btnCards').classList.toggle('active', mode === 'cards');
   document.getElementById('btnList').classList.toggle('active', mode === 'list');
+  document.getElementById('btnMap').classList.toggle('active', mode === 'map');
+  document.getElementById('trailContainer').hidden = mode === 'map';
+  document.getElementById('overviewMap').hidden = mode !== 'map';
+  document.getElementById('sortBy').hidden = mode === 'map';
   loadTrails();
 }
 
@@ -693,6 +748,7 @@ async function loadTrails() {
   try {
     const data = await api('GET', '/api/trails?' + buildParams());
     document.getElementById('trailCount').textContent = `${data.count} trail${data.count !== 1 ? 's' : ''}`;
+    if (viewMode === 'map') return await renderOverviewMap(data.items);
     if (!data.items.length) {
       container.innerHTML = '<div class="empty"><div class="icon">🏔️</div>No trails match your filters.</div>';
       return;
@@ -718,8 +774,208 @@ async function loadTrails() {
       container.innerHTML = `<div class="cards">${data.items.map(renderCard).join('')}</div>`;
     }
   } catch (e) {
+    if (viewMode === 'map') return toast(e.message, true);
     container.innerHTML = `<div class="empty"><div class="icon">⚠️</div>${e.message}</div>`;
   }
+}
+
+// ── Maps ───────────────────────────────────────────────────────────────────
+const HIKED_COLOR = '#2d7a4f', TODO_COLOR = '#e07b1f', TRACK_COLOR = '#d6246e';
+let overviewMap = null, overviewMarkers = null, overviewIds = null;
+let trackMap = null, trackLayer = null;
+
+function createMap(id) {
+  const map = L.map(id).setView([49.6, 6.9], 9);
+  const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  }).addTo(map);
+  const topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+    maxZoom: 17, attribution: '© OpenStreetMap, SRTM | © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)',
+  });
+  L.control.layers({ 'Street': osm, 'Topographic': topo }).addTo(map);
+  L.control.scale({ imperial: false }).addTo(map);
+  return map;
+}
+
+async function renderOverviewMap(trails) {
+  const starts = await api('GET', '/api/track-starts');
+  if (viewMode !== 'map') return;   // view was switched while loading
+  if (!overviewMap) {
+    overviewMap = createMap('overviewMap');
+    overviewMarkers = L.layerGroup().addTo(overviewMap);
+    const legend = L.control({ position: 'bottomright' });
+    legend.onAdd = () => {
+      const el = L.DomUtil.create('div', 'map-legend');
+      el.innerHTML = `<i style="background:${HIKED_COLOR}"></i>Hiked<br><i style="background:${TODO_COLOR}"></i>To do`;
+      return el;
+    };
+    legend.addTo(overviewMap);
+  }
+  overviewMap.invalidateSize();
+  overviewMarkers.clearLayers();
+
+  const startById = new Map(starts.items.map(s => [s.trail_id, [s.lat, s.lon]]));
+  const shown = trails.filter(t => startById.has(t.id));
+  shown.forEach(t => {
+    L.circleMarker(startById.get(t.id), {
+      radius: 8, weight: 2, color: '#fff', fillOpacity: .95,
+      fillColor: t.last_executed_on ? HIKED_COLOR : TODO_COLOR,
+    }).bindTooltip(esc(t.name)).bindPopup(renderPopup(t)).addTo(overviewMarkers);
+  });
+
+  const missing = trails.length - shown.length;
+  if (missing) document.getElementById('trailCount').textContent += ` · ${missing} without a track`;
+
+  // Zoom only when the set of trails changed, not after an edit
+  const ids = shown.map(t => t.id).sort().join();
+  if (shown.length && ids !== overviewIds) {
+    overviewMap.fitBounds(shown.map(t => startById.get(t.id)), { padding: [30, 30], maxZoom: 14 });
+  }
+  overviewIds = ids;
+}
+
+function renderPopup(t) {
+  return `<div class="map-popup">
+    <strong>${esc(t.name)}</strong>
+    📏 ${fmtNum(t.distance_km, 1, ' km')} · ⛰ ${fmtNum(t.elevation_gain_m, 0, ' m')} · 🚗 ${fmtNum(t.drive_time_min, 0, ' min')}
+    ${t.last_executed_on ? `<br>📅 ${fmtDate(t.last_executed_on)}` : ''}
+    ${t.avg_overall_rating != null ? `<br><span class="stars">★</span> ${fmtNum(t.avg_overall_rating, 1)}` : ''}
+    <br><button class="btn-sm" onclick="openDetail(${t.id}, 'tabMap')">Show trail</button>
+  </div>`;
+}
+
+function showTrackMessage(text) {
+  document.getElementById('trackMessage').textContent = text;
+  document.getElementById('trackMessage').hidden = !text;
+  document.getElementById('trackMap').hidden = !!text;
+}
+
+// Runs a track request and shows the result, unless another trail was opened meanwhile
+async function withTrack(message, request) {
+  const id = currentTrailId;
+  showTrackMessage(message);
+  document.getElementById('trackSource').textContent = '';
+  document.getElementById('trackNotice').hidden = true;
+  document.getElementById('trackStats').hidden = true;
+  document.getElementById('trackDownload').hidden = true;
+  try {
+    const track = await request(id);
+    if (id === currentTrailId) renderTrack(track);
+    return track;
+  } catch (e) {
+    if (id === currentTrailId) showTrackMessage(e.message);
+    return null;
+  }
+}
+
+function loadTrack() {
+  return withTrack('Loading track… 🐾', async id => {
+    const track = await api('GET', `/api/trails/${id}/track`);
+    return track.status === 'pending' ? api('POST', `/api/trails/${id}/track/refresh`) : track;
+  });
+}
+
+async function refreshTrack() {
+  if (currentTrack?.uploaded && !confirm('Replace the uploaded track with the one from the trail\'s links?')) return;
+  const track = await withTrack('Fetching track… 🐾', id => api('POST', `/api/trails/${id}/track/refresh`));
+  if (track?.error) toast('Could not fetch the track', true);
+  else if (track) { toast('Track updated ✓'); loadTrails(); }
+}
+
+// Shows the track's figures, and the trail's own ones next to them if they differ
+function renderTrackStats(track) {
+  const el = document.getElementById('trackStats');
+  el.hidden = !track.stats;
+  if (!track.stats) return;
+  const cells = s => [
+    '📏 ' + fmtNum(s.distance_km, 1, ' km'), '↑ ' + fmtNum(s.elevation_gain_m, 0, ' m'), '↓ ' + fmtNum(s.elevation_loss_m, 0, ' m'),
+  ];
+  const line = (label, s) => `<tr><td>${label}</td>${cells(s).map(c => `<td>${c}</td>`).join('')}</tr>`;
+  // A track without elevation data has nothing to offer for those fields
+  const result = { ...track.trail_stats, ...trackValues(track) };
+  const differs = cells(result).join() !== cells(track.trail_stats).join();
+  el.innerHTML = `<table>${line('Track', track.stats)}${differs ? line('Trail info', track.trail_stats) : ''}</table>`
+    + (differs ? '<button class="btn-sm" onclick="applyTrackStats()">Update trail info from track</button>' : '');
+}
+
+function trackValues(track) {
+  return Object.fromEntries(Object.entries(track.stats).filter(([, v]) => v != null));
+}
+
+async function applyTrackStats() {
+  try {
+    await api('PATCH', `/api/trails/${currentTrailId}`, trackValues(currentTrack));
+    await loadTrack();
+    toast('Trail info updated ✓');
+    loadTrails();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function useFoundLink() {
+  try {
+    await api('PATCH', `/api/trails/${currentTrailId}`, { gpx_url: currentTrack.source_url });
+    await loadTrack();
+    toast('GPX link updated ✓');
+  } catch (e) { toast(e.message, true); }
+}
+
+async function uploadTrack(input) {
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  const id = currentTrailId;
+  try {
+    const r = await fetch(`/api/trails/${id}/track`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/gpx+xml' }, body: file,
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || r.statusText);
+    if (id === currentTrailId) renderTrack(data);
+    toast('Track uploaded ✓');
+    loadTrails();
+  } catch (e) { toast(e.message, true); }
+}
+
+let currentTrack = null;
+
+function renderTrack(track) {
+  currentTrack = track;
+  const ready = track.segments.length > 0;
+  const date = ready ? new Date(track.updated_at.replace(' ', 'T') + 'Z')
+    .toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+  document.getElementById('trackSource').textContent = !ready ? ''
+    : track.uploaded ? `Uploaded on ${date}`
+    : `Downloaded from ${new URL(track.source_url).hostname} on ${date}`;
+  renderTrackStats(track);
+  const failed = ready && track.error;
+  document.getElementById('trackNotice').hidden = !failed && !track.replaces_url;
+  document.getElementById('useLinkBtn').hidden = !!failed;
+  document.getElementById('trackNoticeText').textContent = failed
+    ? `The download failed, so this is still the earlier track. ${track.error}.`
+    : 'The trail\'s GPX link did not work, so this track comes from the link on the trail\'s page.';
+  const download = document.getElementById('trackDownload');
+  download.hidden = !ready;
+  download.href = `/api/trails/${currentTrailId}/track.gpx`;
+  if (!ready) {
+    showTrackMessage(track.error
+      ? `No track found. ${track.error}. You can upload a GPX file instead.`
+      : 'This trail has no GPX link. Add one with Edit, or upload a GPX file.');
+    return;
+  }
+  showTrackMessage('');
+  // Leaflet needs a visible container to know its size
+  if (!document.getElementById('tabMap').classList.contains('active')) return;
+  if (!trackMap) trackMap = createMap('trackMap');
+  trackMap.invalidateSize();
+  if (trackLayer) trackLayer.remove();
+  const lines = track.segments.map(seg => seg.map(([lat, lon]) => [lat, lon]));
+  const route = L.polyline(lines, { color: '#fff', weight: 7, opacity: .8 });
+  trackLayer = L.featureGroup([
+    route,
+    L.polyline(lines, { color: TRACK_COLOR, weight: 4 }),
+    L.circleMarker(lines[0][0], { radius: 8, weight: 3, color: '#fff', fillColor: HIKED_COLOR, fillOpacity: 1 }).bindTooltip('Start'),
+  ]).addTo(trackMap);
+  trackMap.fitBounds(route.getBounds(), { padding: [20, 20], animate: false });
 }
 
 function typeClass(tt) {
@@ -838,11 +1094,13 @@ document.querySelectorAll('.overlay').forEach(el =>
   el.addEventListener('click', e => { if (e.target === el) el.classList.remove('open'); })
 );
 
-function showTab(id, e) {
+function showTab(id) {
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.getElementById(id).classList.add('active');
-  e.target.classList.add('active');
+  document.querySelector(`.tab-btn[data-tab="${id}"]`).classList.add('active');
+  if (id === 'tabInfo') loadDetailInfo();
+  if (id === 'tabMap') loadTrack();
   if (id === 'tabExecs') loadExecs();
   if (id === 'tabImps') loadImps();
 }
@@ -857,14 +1115,11 @@ function openAddTrail() {
   document.getElementById('trailModal').classList.add('open');
 }
 
-async function openDetail(id) {
+async function openDetail(id, tab = 'tabInfo') {
   currentTrailId = id;
   document.getElementById('detailModal').classList.add('open');
-  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-  document.getElementById('tabInfo').classList.add('active');
-  document.querySelector('.tab-btn').classList.add('active');
-  await loadDetailInfo();
+  showTab(tab);
+  if (tab !== 'tabInfo') await loadDetailInfo();   // sets the title
 }
 
 async function loadDetailInfo() {
@@ -1151,10 +1406,8 @@ async function exportExcel() {
 }
 
 // ── Boot ──────────────────────────────────────────────────────────────────
-document.getElementById('btnCards').classList.toggle('active', viewMode === 'cards');
-document.getElementById('btnList').classList.toggle('active', viewMode === 'list');
 loadStats();
-loadTrails();
+setView(viewMode);   // also loads the trails
 </script>
 </body>
 </html>

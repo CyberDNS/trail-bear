@@ -24,6 +24,8 @@ logger = logging.getLogger("mcp.access")
 
 MCP_PATH = "/mcp"
 
+trails_app = make_app()
+
 
 def _merge_tools(target: FastMCP, *sources: FastMCP) -> None:
     # No public "compose servers" API in the mcp SDK, so we reuse the
@@ -74,7 +76,8 @@ async def access_log_middleware(request: Request, call_next):
 
 @contextlib.asynccontextmanager
 async def lifespan(_: Starlette):
-    async with mcp.session_manager.run():
+    # Starlette does not run the lifespan of mounted apps, so do it here.
+    async with mcp.session_manager.run(), trails_app.router.lifespan_context(trails_app):
         yield
 
 
@@ -89,7 +92,7 @@ app = Starlette(
     routes=[
         Route(MCP_PATH, endpoint=_redirect_to_mcp_slash, methods=["GET", "POST"]),
         Mount(MCP_PATH, app=mcp.streamable_http_app()),
-        Mount("/", app=make_app()),
+        Mount("/", app=trails_app),
     ],
     lifespan=lifespan,
 )

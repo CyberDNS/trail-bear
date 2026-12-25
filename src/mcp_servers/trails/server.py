@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .api import make_api
 from .repository import make_repository
+from .tracks import TrackStore, TrackSync
 
 # In Docker the image has:  WORKDIR /app  +  COPY ui ./ui  → /app/ui
 # In dev (editable install): ui/ sits 3 levels above src/mcp_servers/trails/
@@ -33,14 +35,28 @@ def _resolve_db_path() -> str:
     return str(Path(__file__).resolve().parents[3] / "data" / "trails.db")
 
 
-_DB_URL = f"sqlite:///{_resolve_db_path()}"
+_DB_PATH = _resolve_db_path()
+_DB_URL = f"sqlite:///{_DB_PATH}"
 
 
 def make_app() -> FastAPI:
     repo = make_repository(_DB_URL)
     repo.init_schema()
 
-    app = make_api(repo)
+    tracks = TrackStore(Path(_DB_PATH))
+    tracks.init_schema()
+    sync = TrackSync(tracks)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_: FastAPI):
+        if os.environ.get("TRAILS_GPX_SYNC", "1") != "0":
+            sync.start()
+        try:
+            yield
+        finally:
+            sync.stop()
+
+    app = make_api(repo, tracks, lifespan)
 
     if _UI_DIR:
         static_dir = _UI_DIR / "static"

@@ -23,6 +23,7 @@ server is still included, but trails is now the primary purpose of this repo.
 │       │   ├── repository.py        # SQLite-backed repository
 │       │   ├── http_repository.py   # Repository client for remote HTTP mode
 │       │   ├── api.py               # REST API
+│       │   ├── tracks.py            # GPX tracks for the maps
 │       │   └── server.py            # REST API + web UI, served together
 │       ├── web/
 │       │   └── app.py
@@ -30,7 +31,8 @@ server is still included, but trails is now the primary purpose of this repo.
 │           ├── stdio_driving.py
 │           └── stdio_trails.py
 ├── ui/
-│   └── index.html
+│   ├── index.html
+│   └── static/leaflet/              # Leaflet 1.9.4 (map library)
 ├── smoke_test.sh
 ├── Dockerfile
 ├── docker-compose.yml
@@ -123,6 +125,39 @@ existing export), set the env var before starting a server:
 export TRAILS_DB_PATH=/absolute/path/to/trails.db   # HTTP server
 # or
 export TRAILS_DB_URL=sqlite:///absolute/path/to/trails.db  # stdio server
+```
+
+## Maps
+
+The web UI has an overview map with the start point of every trail (🗺 next to
+the card and list buttons, filters apply) and a **Map** tab with the full track
+in each trail's detail view.
+
+Each trail has one stored track, kept in the database as the original GPX file.
+It gets there in one of two ways:
+
+- **Upload** a GPX file in the Map tab.
+- **Download** from the trail's GPX URL. The server does this by itself for every
+  trail without a track. If the trail has no GPX URL, the link on the trail's own
+  page is used and saved as its GPX URL. If the GPX URL is broken, the Map tab
+  offers the link from the page as a replacement.
+
+A stored track only changes when you upload another file, press "Fetch again" or
+change one of the trail's URLs. An uploaded track is only replaced by another
+upload or by "Fetch again" (after a confirmation), and a failed download keeps
+the track that is there. Failed automatic downloads are retried once a
+day. Set `TRAILS_GPX_SYNC=0` to turn the automatic download off.
+
+Distance, ascent and descent are calculated from the track. They fill in fields
+of the trail that are empty; to replace existing values, use "Update trail info
+from track" in the Map tab.
+
+The map images are loaded by the browser from OpenStreetMap or OpenTopoMap.
+
+## Tests
+
+```bash
+uv run pytest
 ```
 
 ## Smoke test
