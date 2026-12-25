@@ -25,6 +25,18 @@ _CANDIDATES = [
 _UI_DIR: Path | None = next((p for p in _CANDIDATES if p and p.exists()), None)
 
 
+# Browsers must ask whether a file changed, or they mix old and new UI files
+# after an update.
+_NO_CACHE = {"Cache-Control": "no-cache"}
+
+
+class _UIFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers.update(_NO_CACHE)
+        return response
+
+
 def _resolve_db_path() -> str:
     if env := os.environ.get("TRAILS_DB_PATH"):
         return env
@@ -61,11 +73,11 @@ def make_app() -> FastAPI:
     if _UI_DIR:
         static_dir = _UI_DIR / "static"
         if static_dir.exists():
-            app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+            app.mount("/static", _UIFiles(directory=str(static_dir)), name="static")
 
         @app.get("/", include_in_schema=False)
         def index():
-            return FileResponse(str(_UI_DIR / "index.html"))
+            return FileResponse(str(_UI_DIR / "index.html"), headers=_NO_CACHE)
 
     @app.get("/healthz", include_in_schema=False)
     def health():

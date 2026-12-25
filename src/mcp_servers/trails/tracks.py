@@ -20,6 +20,7 @@ import sqlite3
 import threading
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
+from functools import lru_cache
 from html import unescape
 from pathlib import Path
 from urllib.parse import urljoin
@@ -120,6 +121,41 @@ def _distance_m(a: list[float | None], b: list[float | None]) -> float:
         + math.cos(lat_a) * math.cos(lat_b) * math.sin(math.radians(b[1] - a[1]) / 2) ** 2
     )
     return 2 * 6_371_000 * math.asin(math.sqrt(min(h, 1)))
+
+
+# ── Simplified lines ──────────────────────────────────────────────────────────
+
+
+@lru_cache(maxsize=1000)
+def _outline(segments_json: str) -> list[list[list[float]]]:
+    """[lat, lon] lines that stay within 10 m of the track, with far fewer points."""
+    return [
+        [[round(p[0], 5), round(p[1], 5)] for p in _simplify(segment, 10)] for segment in json.loads(segments_json)
+    ]
+
+
+def _simplify(points: list[list[float | None]], tolerance_m: float) -> list[list[float | None]]:
+    """Douglas-Peucker."""
+    stretch = math.cos(math.radians(points[0][0]))
+    xy = [(p[1] * stretch * 111_195, p[0] * 111_195) for p in points]
+    keep = {0, len(points) - 1}
+    ranges = [(0, len(points) - 1)]
+    while ranges:
+        first, last = ranges.pop()
+        (ax, ay), (bx, by) = xy[first], xy[last]
+        dx, dy = bx - ax, by - ay
+        squared = dx * dx + dy * dy
+        farthest, distance = 0, tolerance_m
+        for i in range(first + 1, last):
+            px, py = xy[i][0] - ax, xy[i][1] - ay
+            f = max(0, min(1, (px * dx + py * dy) / squared)) if squared else 0
+            off = math.hypot(px - f * dx, py - f * dy)
+            if off > distance:
+                farthest, distance = i, off
+        if farthest:
+            keep.add(farthest)
+            ranges += [(first, farthest), (farthest, last)]
+    return [points[i] for i in sorted(keep)]
 
 
 # ── Downloading ───────────────────────────────────────────────────────────────
@@ -248,6 +284,13 @@ class TrackStore:
                 "JOIN trails ON trails.id = trail_id WHERE segments IS NOT NULL"
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def lines(self) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT trail_id, segments FROM trail_tracks JOIN trails ON trails.id = trail_id WHERE segments IS NOT NULL"
+            ).fetchall()
+        return [{"trail_id": row["trail_id"], "segments": _outline(row["segments"])} for row in rows]
 
     def get(self, trail_id: int) -> dict:
         with self._connect() as conn:

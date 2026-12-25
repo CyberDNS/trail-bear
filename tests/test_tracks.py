@@ -65,6 +65,15 @@ def test_track_stats():
     assert track_stats([seg(None, None)]) == {"distance_km": 1.112, "elevation_gain_m": None, "elevation_loss_m": None}
 
 
+def test_outline_keeps_the_shape(repo, store):
+    # 20 points straight north, then 20 east: only the ends and the corner matter
+    points = [(49 + i / 1000, 6.5) for i in range(20)] + [(49.019, 6.5 + i / 1000) for i in range(1, 21)]
+    data = "".join(f'<trkpt lat="{lat}" lon="{lon}"/>' for lat, lon in points)
+    trail_id = add(repo)
+    store.upload(trail_id, f"<gpx><trk><trkseg>{data}</trkseg></trk></gpx>".encode())
+    assert store.lines() == [{"trail_id": trail_id, "segments": [[[49.0, 6.5], [49.019, 6.5], [49.019, 6.52]]]}]
+
+
 def test_track_fills_only_empty_trail_fields(repo, store):
     trail_id = add(repo, elevation_gain_m=999)
     data = GPX.replace(b'lon="6.6"/>', b'lon="6.6"><ele>250</ele></trkpt>')

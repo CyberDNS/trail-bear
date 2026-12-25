@@ -1,0 +1,164 @@
+/* The trail view (trail.js): a side panel on desktop, a full page on phones */
+
+#trailView {
+  --tv-soft: #f4f6f4;
+  position: fixed; top: var(--header-h); right: 0; bottom: 0; width: 460px; z-index: 90;
+  background: #fff; box-shadow: -4px 0 24px rgba(0,0,0,.12);
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.only-phone { display: none; }
+.icon-svg {
+  width: 20px; height: 20px; flex-shrink: 0; display: block;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ── Floating buttons and menu ── */
+.tv-bar {
+  position: sticky; top: 0; z-index: 3; height: 0;
+  display: flex; gap: 8px; align-items: flex-start; pointer-events: none;
+}
+.tv-round {
+  pointer-events: auto; margin-top: 12px;
+  width: 42px; height: 42px; border: none; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer;
+  background: #fff; color: var(--text); box-shadow: 0 1px 6px rgba(0,0,0,.3);
+}
+.tv-round:hover { background: var(--tv-soft); }
+#tvClose { margin-left: 12px; margin-right: auto; }
+#tvMore { margin-right: 12px; }
+.tv-bar-title {
+  display: none; flex: 1; min-width: 0; margin-top: 12px; line-height: 42px;
+  font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.scrolled:not(.map-expanded) .tv-bar::before {
+  content: ''; position: absolute; inset: 0 0 auto; height: 60px; z-index: -1;
+  background: #fff; box-shadow: 0 1px 8px rgba(0,0,0,.14); pointer-events: auto;
+}
+.scrolled:not(.map-expanded) .tv-bar-title { display: block; }
+.scrolled:not(.map-expanded) .tv-round { margin-top: 9px; box-shadow: none; }
+.scrolled:not(.map-expanded) .tv-bar-title { margin-top: 9px; }
+.scrolled:not(.map-expanded) #tvClose { margin-right: 0; }
+.scrolled:not(.map-expanded) #tvExpand { display: none; }
+.tv-menu {
+  pointer-events: auto; position: absolute; top: 60px; right: 12px; min-width: 210px;
+  background: #fff; border-radius: 12px; padding: 6px; box-shadow: 0 6px 28px rgba(0,0,0,.22);
+}
+.tv-menu button {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px;
+  border: none; border-radius: 8px; background: none; cursor: pointer;
+  font: inherit; font-size: .92rem; color: var(--text); text-align: left;
+}
+.tv-menu button:hover { background: var(--tv-soft); }
+.tv-menu .danger { color: #c53030; }
+
+/* ── Map ── */
+#trackMap { height: 300px; }
+/* The large map fills the window, with the profile below it */
+#trailView.map-expanded { inset: 0; width: auto; z-index: 150; overflow: hidden; display: flex; flex-direction: column; }
+.map-expanded #trackMap { flex: 1; min-height: 0; height: auto; }
+.map-expanded .tv-body { padding: 10px 20px max(10px, env(safe-area-inset-bottom)); }
+.map-expanded .tv-body > :not(#tvProfile), .map-expanded .pf-source { display: none; }
+.map-expanded #tvProfile { margin: 0; }
+.tv-map-message {
+  min-height: 170px; padding: 64px 32px 24px; background: var(--tv-soft);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  color: var(--text-muted); font-size: .9rem; line-height: 1.5; text-align: center;
+}
+
+/* ── Content ── */
+.tv-body { padding: 20px 20px max(28px, env(safe-area-inset-bottom)); }
+.tv-title { font-size: 1.35rem; line-height: 1.25; letter-spacing: -.2px; overflow-wrap: anywhere; }
+.tv-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; font-size: .88rem; color: var(--text-muted); }
+
+.tv-stats { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px; margin: 20px 0; }
+.tv-stats strong { display: block; font-size: 1.15rem; white-space: nowrap; }
+.tv-stats span { font-size: .78rem; color: var(--text-muted); }
+
+.tv-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tv-action {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px;
+  border: none; border-radius: 12px; background: var(--green-light); color: var(--green);
+  font: inherit; font-size: .85rem; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+.tv-action:hover { background: #d8eee2; }
+.tv-action.primary { background: var(--green); color: #fff; }
+.tv-action.primary:hover { background: #235f3d; }
+.tv-action:disabled { background: var(--tv-soft); color: #9aa39d; cursor: default; }
+
+.tv-notice { margin-top: 14px; padding: 14px; border-radius: 12px; background: var(--brown-light); font-size: .86rem; line-height: 1.5; }
+.tv-notice p:empty { display: none; }
+.tv-notice table { margin-top: 6px; border-spacing: 0; }
+.tv-notice td { padding: 1px 16px 1px 0; white-space: nowrap; }
+.tv-notice td:first-child { color: var(--text-muted); }
+.tv-notice .btn-secondary { margin-top: 10px; font-size: .85rem; }
+
+.tv-section { margin-top: 28px; }
+.tv-section h3 { font-size: 1rem; margin-bottom: 10px; }
+.tv-empty { color: var(--text-muted); font-size: .9rem; }
+
+/* ── Elevation profile ── */
+.pf-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.pf-readout { font-size: .88rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Swiping up and down scrolls the page, left and right moves along the trail */
+#pfChart { touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; border-radius: 6px; }
+#pfChart:focus-visible { outline: 2px solid var(--green-mid); }
+#pfChart svg { display: block; }
+#pfChart text { font-size: 11px; fill: var(--text-muted); }
+.pf-grid { stroke: #e3e8e4; }
+.pf-area { fill: #dfe9e3; }
+.pf-line { fill: none; stroke: var(--green); stroke-width: 2; stroke-linejoin: round; }
+#pfCursor line { stroke: var(--text); }
+#pfCursor circle { fill: var(--text); stroke: #fff; stroke-width: 2; }
+.pf-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 8px; font-size: .85rem; color: var(--text-muted); }
+.pf-legend strong { color: var(--text); margin-right: auto; }
+.pf-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+.pf-source { margin-top: 6px; font-size: .75rem; color: var(--text-muted); }
+
+/* ── Hikes ── */
+.tv-hike { padding: 12px 14px; border-radius: 12px; background: var(--tv-soft); }
+.tv-hike + .tv-hike, .tv-form + .tv-hike, .tv-hike + .tv-form { margin-top: 8px; }
+.tv-hike-head { display: flex; align-items: center; justify-content: space-between; font-size: .92rem; }
+.tv-small {
+  width: 36px; height: 36px; margin: -6px -8px -6px 0; display: grid; place-items: center;
+  border: none; border-radius: 50%; background: none; color: var(--text-muted); cursor: pointer;
+}
+.tv-small:hover { background: #e4e9e5; color: var(--text); }
+.tv-small .icon-svg { width: 17px; height: 17px; }
+.tv-impression { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 6px; font-size: .86rem; color: var(--text-muted); }
+.tv-impression p { flex-basis: 100%; margin-top: 4px; color: var(--text); line-height: 1.5; white-space: pre-line; }
+
+.tv-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px; border-radius: 12px; background: var(--tv-soft); }
+.tv-form label { min-width: 0; font-size: .78rem; font-weight: 600; color: var(--text-muted); }
+.tv-form .wide, .tv-form footer { grid-column: 1 / -1; }
+.tv-form input, .tv-form select, .tv-form textarea {
+  display: block; width: 100%; min-width: 0; height: 42px; margin-top: 4px; padding: 9px 11px;
+  border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text);
+  font: inherit; font-weight: 400; font-size: 1rem;   /* below 16px iOS zooms in */
+}
+.tv-form textarea { height: auto; resize: vertical; }
+.tv-form footer { display: flex; justify-content: flex-end; gap: 8px; }
+.tv-delete { margin-right: auto; border: none; background: none; color: #c53030; font: inherit; font-size: .88rem; cursor: pointer; }
+
+/* ── About ── */
+.tv-description { font-size: .92rem; line-height: 1.6; margin-bottom: 14px; }
+.tv-links { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.tv-links a {
+  display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 20px;
+  background: var(--tv-soft); color: var(--green); font-size: .88rem; font-weight: 600; text-decoration: none;
+}
+.tv-links a:hover { background: var(--green-light); }
+.tv-links .icon-svg { width: 16px; height: 16px; }
+#tvAbout dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 20px; font-size: .88rem; }
+#tvAbout dt { color: var(--text-muted); }
+
+/* ── Layout ── */
+@media (min-width: 1100px) {
+  /* Enough room to keep the list or the overview map next to the trail */
+  body.trail-open .layout { margin-right: 460px; }
+}
+@media (max-width: 767px) {
+  #trailView { top: 0; left: 0; width: auto; z-index: 150; box-shadow: none; }
+  #trackMap { height: 38vh; }
+  .only-phone { display: block; }
+  .only-desktop { display: none; }
+}

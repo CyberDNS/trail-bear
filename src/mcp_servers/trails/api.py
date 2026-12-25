@@ -216,6 +216,12 @@ def make_api(repo: TrailsRepository, tracks: TrackStore, lifespan=None) -> FastA
         items = tracks.starts()
         return {"count": len(items), "items": items}
 
+    @api.get("/api/track-lines")
+    def list_track_lines():
+        """Simplified route of every trail with a known track, for the overview map."""
+        items = tracks.lines()
+        return {"count": len(items), "items": items}
+
     @api.get("/api/trails/{trail_id}/track")
     def get_track(trail_id: int):
         _require_trail(trail_id)
