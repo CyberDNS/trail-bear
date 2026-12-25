@@ -95,6 +95,7 @@ The MCP Streamable HTTP endpoint is served directly at `/`.
 - `list_executions`
 - `list_impressions`
 - `set_trail_garmin_course` (Garmin URL only)
+- `upload_trail_gpx` (a GPX file, or `lat,lon,elevation` lines)
 
 `add_impression` requires an existing `execution_id`.
 Use `add_execution` first when needed.
@@ -147,7 +148,8 @@ offers this over HTTPS; otherwise the file is downloaded.
 Each trail has one stored track, kept in the database as the original GPX file.
 It gets there in one of two ways:
 
-- **Upload** a GPX file in the Map tab.
+- **Upload** a GPX file from the ⋯ menu of the trail, or with the MCP tool
+  `upload_trail_gpx`.
 - **Download** from the trail's GPX URL. The server does this by itself for every
   trail without a track. If the trail has no GPX URL, the link on the trail's own
   page is used and saved as its GPX URL. If the GPX URL is broken, the trail

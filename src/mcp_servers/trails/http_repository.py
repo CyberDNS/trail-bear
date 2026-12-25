@@ -111,6 +111,12 @@ class HttpTrailsRepository:
                 return None
             raise
 
+    def get_track(self, trail_id: int) -> dict:
+        return self._get(f"/api/trails/{trail_id}/track")
+
+    def upload_track(self, trail_id: int, data: bytes) -> None:
+        self._request("PUT", f"/api/trails/{trail_id}/track", content=data)
+
     def delete_trail(self, trail_id: int) -> bool:
         return self._delete(f"/api/trails/{trail_id}")
 

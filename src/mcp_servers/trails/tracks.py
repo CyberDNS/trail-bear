@@ -25,6 +25,7 @@ from html import unescape
 from pathlib import Path
 from urllib.parse import urljoin
 from xml.etree import ElementTree
+from xml.sax.saxutils import escape
 
 import httpx
 
@@ -81,6 +82,27 @@ def _number(text: str | None) -> float | None:
     except ValueError:
         return None
     return value if math.isfinite(value) else None
+
+
+def gpx_from_text(text: str, name: str) -> bytes:
+    """Accept a GPX file, or one "lat,lon" or "lat,lon,elevation" per line."""
+    text = text.strip()
+    if text.startswith("<"):
+        return text.encode()
+    points = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        values = [_number(value) for value in line.split(",")]
+        if len(values) not in (2, 3) or None in values or abs(values[0]) > 90 or abs(values[1]) > 180:
+            raise TrackError(f"Line {number} is not lat,lon or lat,lon,elevation: {line.strip()[:60]}")
+        elevation = f"<ele>{values[2]}</ele>" if len(values) == 3 else ""
+        points.append(f'<trkpt lat="{values[0]}" lon="{values[1]}">{elevation}</trkpt>')
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<gpx version="1.1" creator="TrailBear" xmlns="http://www.topografix.com/GPX/1/1">\n'
+        f"<trk><name>{escape(name)}</name><trkseg>\n" + "\n".join(points) + "\n</trkseg></trk></gpx>\n"
+    ).encode()
 
 
 # ── Statistics ────────────────────────────────────────────────────────────────
