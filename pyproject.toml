@@ -1,7 +1,7 @@
 [project]
 name = "mcp-servers"
 version = "0.1.0"
-description = "Collection of MCP servers (driving distance + trails)"
+description = "Self-hosted hiking trail collection with maps, elevation, shade analysis and an MCP server"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
