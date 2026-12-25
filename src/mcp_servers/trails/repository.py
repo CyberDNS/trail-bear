@@ -311,17 +311,17 @@ class SQLiteTrailsRepository:
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(name, activity_type) DO UPDATE SET
-                  trail_type=excluded.trail_type,
-                  url=excluded.url,
-                  description=excluded.description,
-                  distance_km=excluded.distance_km,
-                  hike_duration_min=excluded.hike_duration_min,
-                  elevation_gain_m=excluded.elevation_gain_m,
-                  elevation_loss_m=excluded.elevation_loss_m,
-                  drive_distance_km=excluded.drive_distance_km,
-                  drive_time_min=excluded.drive_time_min,
-                  gpx_url=excluded.gpx_url,
-                  garmin_course_url=excluded.garmin_course_url,
+                  trail_type=COALESCE(excluded.trail_type, trail_type),
+                  url=COALESCE(excluded.url, url),
+                  description=COALESCE(excluded.description, description),
+                  distance_km=COALESCE(excluded.distance_km, distance_km),
+                  hike_duration_min=COALESCE(excluded.hike_duration_min, hike_duration_min),
+                  elevation_gain_m=COALESCE(excluded.elevation_gain_m, elevation_gain_m),
+                  elevation_loss_m=COALESCE(excluded.elevation_loss_m, elevation_loss_m),
+                  drive_distance_km=COALESCE(excluded.drive_distance_km, drive_distance_km),
+                  drive_time_min=COALESCE(excluded.drive_time_min, drive_time_min),
+                  gpx_url=COALESCE(excluded.gpx_url, gpx_url),
+                  garmin_course_url=COALESCE(excluded.garmin_course_url, garmin_course_url),
                   updated_at=CURRENT_TIMESTAMP
                 """,
                 (

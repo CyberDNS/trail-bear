@@ -15,3 +15,12 @@ def test_deleting_removes_hikes_and_impressions(tmp_path):
     repo.delete_trail(trail_id)
     stats = repo.get_stats()
     assert (stats.total, stats.hiked, stats.ratings) == (0, 0, [])
+
+
+def test_import_keeps_values_that_are_missing_in_the_file(tmp_path):
+    repo = SQLiteTrailsRepository(tmp_path / "trails.db")
+    repo.init_schema()
+    repo.add_trail({"name": "Trail", "distance_km": 5, "drive_time_min": 40})
+    repo.upsert_trail({"name": "Trail", "distance_km": 6})
+    trail = repo.get_trail_by_name("Trail")
+    assert (trail.distance_km, trail.drive_time_min) == (6, 40)
