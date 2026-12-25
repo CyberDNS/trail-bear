@@ -7,7 +7,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm
 
 RUN pip install --no-cache-dir uv
 
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 COPY ui ./ui
 COPY assets ./assets

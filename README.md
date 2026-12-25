@@ -152,3 +152,8 @@ Maps © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors an
 [OpenTopoMap](https://opentopomap.org) (CC-BY-SA), shown with
 [Leaflet](https://leafletjs.com). Tree heights: Meta and World Resources Institute,
 CC BY 4.0.
+
+## License
+
+[MIT](LICENSE). Leaflet, included in `ui/static/leaflet`, has its own
+[BSD 2-Clause license](ui/static/leaflet/LICENSE).
