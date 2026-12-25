@@ -9,9 +9,11 @@ dependencies = [
   "httpx",
   "jinja2",
   "matplotlib",
+  "numpy",
   "mcp==1.27.0",
   "pydantic",
   "python-multipart",
+  "rasterio",
   "starlette",
   "uvicorn[standard]",
 ]

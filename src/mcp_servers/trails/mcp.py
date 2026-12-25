@@ -77,9 +77,9 @@ class ListTrailsInput(BaseModel):
     offset: int = Field(default=0, ge=0)
     hiked: bool | None = Field(default=None, description="true: only hiked, false: only not hiked, null: all")
     rated: bool | None = Field(default=None, description="true: rated, false: unrated, null: all")
-    sort_by: Literal["rating", "distance_km", "elevation_gain_m", "drive_time_min", "last_executed_on"] | None = Field(
+    sort_by: Literal["rating", "distance_km", "elevation_gain_m", "drive_time_min", "last_executed_on", "shade"] | None = Field(
         default=None,
-        description="Sort by rating, distance, ascent, or drive time",
+        description="Sort by rating, distance, ascent, drive time, last hike, or shade (most first)",
     )
     search: str | None = Field(default=None)
     date_from: str | None = Field(default=None, description="Filter hikes on/after date (YYYY-MM-DD)")
@@ -93,6 +93,9 @@ class ListTrailsInput(BaseModel):
     min_drive_duration_min: float | None = Field(default=None, ge=0)
     max_drive_duration_min: float | None = Field(default=None, ge=0)
     trail_type: str | None = Field(default=None, description="Example: Traumschleife, Auto-Pedestre")
+    min_shade_pct: int | None = Field(
+        default=None, ge=0, le=100, description="Least share of the trail in the shade of trees on a summer midday, in percent"
+    )
     format: Literal["json", "table"] = Field(default="json", description="Output format: json or markdown table")
 
 
@@ -340,6 +343,7 @@ async def list_trails(params: ListTrailsInput) -> str:
         min_drive_duration_min=params.min_drive_duration_min,
         max_drive_duration_min=params.max_drive_duration_min,
         trail_type=params.trail_type,
+        min_shade_pct=params.min_shade_pct,
     )
     result = [
         {
@@ -353,6 +357,7 @@ async def list_trails(params: ListTrailsInput) -> str:
             "drive_distance_km": r.drive_distance_km,
             "drive_time_min": r.drive_time_min,
             "avg_overall_rating": r.avg_overall_rating,
+            "shade_pct": r.shade_pct,
             "garmin_course_url": r.garmin_course_url,
         }
         for r in rows
@@ -700,8 +705,8 @@ def _trails_as_markdown_table(rows: list[dict]) -> str:
         return "_No trails found._"
 
     lines = [
-        "| Name | Type | km | Ascent (m) | Duration | Drive (min) | ★ |",
-        "|------|------|----|------------|----------|-------------|---|",
+        "| Name | Type | km | Ascent (m) | Duration | Drive (min) | Shade | ★ |",
+        "|------|------|----|------------|----------|-------------|-------|---|",
     ]
     for r in rows:
         dist = f"{r['distance_km']:.1f}" if r["distance_km"] is not None else "—"
@@ -709,8 +714,9 @@ def _trails_as_markdown_table(rows: list[dict]) -> str:
         dur = _fmt_duration(r["hike_duration_min"])
         drive = f"{r['drive_time_min']:.0f}" if r["drive_time_min"] is not None else "—"
         rating = f"{r['avg_overall_rating']:.1f}" if r["avg_overall_rating"] is not None else "—"
+        shade = f"{r['shade_pct']}%" if r["shade_pct"] is not None else "—"
         trail_type = r["trail_type"] or "—"
-        lines.append(f"| {r['name']} | {trail_type} | {dist} | {ascent} | {dur} | {drive} | {rating} |")
+        lines.append(f"| {r['name']} | {trail_type} | {dist} | {ascent} | {dur} | {drive} | {shade} | {rating} |")
 
     return "\n".join(lines)
 

@@ -84,6 +84,7 @@ def make_api(repo: TrailsRepository, tracks: TrackStore, lifespan=None) -> FastA
             "gpx_url": t.gpx_url,
             "garmin_course_url": t.garmin_course_url,
             "last_executed_on": t.last_executed_on,
+            "shade_pct": t.shade_pct,
         }
 
     def _execution_dict(e) -> dict:
@@ -107,7 +108,7 @@ def make_api(repo: TrailsRepository, tracks: TrackStore, lifespan=None) -> FastA
         activity_type: str | None = None,
         hiked: bool | None = None,
         rated: bool | None = None,
-        sort_by: Literal["rating", "distance_km", "elevation_gain_m", "drive_time_min", "last_executed_on"] | None = None,
+        sort_by: Literal["rating", "distance_km", "elevation_gain_m", "drive_time_min", "last_executed_on", "shade"] | None = None,
         search: str | None = None,
         date_from: str | None = None,
         date_to: str | None = None,
@@ -120,6 +121,7 @@ def make_api(repo: TrailsRepository, tracks: TrackStore, lifespan=None) -> FastA
         min_drive_duration_min: float | None = None,
         max_drive_duration_min: float | None = None,
         trail_type: str | None = None,
+        min_shade_pct: int | None = None,
         limit: int = Query(default=200, ge=1, le=1000),
         offset: int = Query(default=0, ge=0),
     ):
@@ -142,6 +144,7 @@ def make_api(repo: TrailsRepository, tracks: TrackStore, lifespan=None) -> FastA
             min_drive_duration_min=min_drive_duration_min,
             max_drive_duration_min=max_drive_duration_min,
             trail_type=trail_type,
+            min_shade_pct=min_shade_pct,
         )
         return {"count": len(rows), "items": [_trail_dict(r) for r in rows]}
 

@@ -69,6 +69,7 @@ class HttpTrailsRepository:
             avg_overall_rating=d.get("avg_overall_rating"),
             gpx_url=d.get("gpx_url"),
             garmin_course_url=d.get("garmin_course_url"),
+            shade_pct=d.get("shade_pct"),
         )
 
     def _execution(self, d: dict) -> ExecutionRecord:
@@ -134,6 +135,7 @@ class HttpTrailsRepository:
         min_drive_duration_min: float | None,
         max_drive_duration_min: float | None,
         trail_type: str | None,
+        min_shade_pct: int | None = None,
     ) -> list[TrailRecord]:
         data = self._get(
             "/api/trails",
@@ -155,6 +157,7 @@ class HttpTrailsRepository:
             min_drive_duration_min=min_drive_duration_min,
             max_drive_duration_min=max_drive_duration_min,
             trail_type=trail_type,
+            min_shade_pct=min_shade_pct,
         )
         return [self._trail(item) for item in data.get("items", [])]
 

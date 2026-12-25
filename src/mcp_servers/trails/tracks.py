@@ -1,4 +1,4 @@
-"""GPX tracks for the maps: parsing, downloading, storage and background sync.
+"""GPX tracks for the maps: parsing, downloading, storage, analysis and background sync.
 
 Each trail has one stored track, kept as the original GPX file. It is either
 uploaded or downloaded from the trail's GPX URL. When that URL is missing or
@@ -26,6 +26,8 @@ from urllib.parse import urljoin
 from xml.etree import ElementTree
 
 import httpx
+
+from .shade import STEP_M, VERSION as SHADE_VERSION, ShadeError, analyse_shade
 
 logger = logging.getLogger("trailbear.tracks")
 
@@ -258,7 +260,7 @@ class TrackStore:
             ).fetchone()
         track = {
             "status": "missing", "segments": [], "uploaded": False, "source_url": None,
-            "replaces_url": None, "updated_at": None, "error": None, "stats": None, "trail_stats": None,
+            "replaces_url": None, "updated_at": None, "error": None, "stats": None, "trail_stats": None, "shade": None,
         }
         if row is None:
             return track
@@ -274,9 +276,23 @@ class TrackStore:
             track["status"] = "ready" if track["segments"] else "error"
             if track["segments"]:
                 track["stats"] = track_stats(track["segments"])
+                track["shade"] = self._get_shade(trail_id)
         elif row["gpx_url"] or row["url"]:
             track["status"] = "pending"
         return track
+
+    def _get_shade(self, trail_id: int) -> dict:
+        """Shade per piece of STEP_M metres; without pieces it is not analysed yet or failed."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT shade_pct, pieces, error FROM trail_shade WHERE trail_id = ?", (trail_id,)
+            ).fetchone()
+        return {
+            "pct": row["shade_pct"] if row else None,
+            "pieces": json.loads(row["pieces"]) if row and row["pieces"] else None,
+            "piece_m": STEP_M,
+            "error": row["error"] if row else None,
+        }
 
     def get_gpx(self, trail_id: int) -> bytes | None:
         """Return the original GPX file."""
@@ -349,6 +365,7 @@ class TrackStore:
         segments = parse_gpx(gpx)
         start = segments[0][0]
         with self._connect() as conn:
+            before = conn.execute("SELECT segments FROM trail_tracks WHERE trail_id = ?", (trail_id,)).fetchone()
             stored = conn.execute(
                 """
                 INSERT INTO trail_tracks
@@ -365,6 +382,8 @@ class TrackStore:
                     int(uploaded), source_url, links, int(replace_upload),
                 ),
             ).rowcount
+            if stored and before and before["segments"] != json.dumps(segments):
+                conn.execute("DELETE FROM trail_shade WHERE trail_id = ?", (trail_id,))
             if stored:
                 # Only fills gaps: existing values may be the user's own.
                 conn.execute(
@@ -389,11 +408,50 @@ class TrackStore:
             )
 
 
+    def next_without_shade(self) -> int | None:
+        """The trail to analyse next: the one whose track is the newest."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT trail_tracks.trail_id FROM trail_tracks JOIN trails ON trails.id = trail_tracks.trail_id "
+                "LEFT JOIN trail_shade ON trail_shade.trail_id = trail_tracks.trail_id "
+                "WHERE segments IS NOT NULL AND (trail_shade.trail_id IS NULL OR version != ? "
+                "OR (trail_shade.error IS NOT NULL AND trail_shade.updated_at < datetime('now', ?))) "
+                "ORDER BY trail_tracks.updated_at DESC, trail_tracks.trail_id LIMIT 1",
+                (SHADE_VERSION, RETRY_FAILED_AFTER),
+            ).fetchone()
+        return int(row[0]) if row else None
+
+    def update_shade(self, trail_id: int) -> None:
+        """Analyse the shade on the trail's track and store it, or store why that failed."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT segments FROM trail_tracks WHERE trail_id = ?", (trail_id,)).fetchone()
+        if row is None or row["segments"] is None:
+            return
+        pct, pieces, error = None, None, None
+        try:
+            pieces = analyse_shade(json.loads(row["segments"]))
+            values = [value for line in pieces for value in line]
+            pct = round(sum(values) / len(values))
+        except ShadeError as exc:
+            error = str(exc)
+        except Exception:
+            # Stored as well, or the same track would be tried again and again
+            logger.exception("Could not analyse the shade of trail %d", trail_id)
+            error = "The analysis failed"
+        with self._connect() as conn:
+            # Not stored if the track was replaced during the analysis
+            conn.execute(
+                "INSERT OR REPLACE INTO trail_shade (trail_id, shade_pct, pieces, version, error) "
+                "SELECT trail_id, ?, ?, ?, ? FROM trail_tracks WHERE trail_id = ? AND segments = ?",
+                (pct, json.dumps(pieces) if pieces else None, SHADE_VERSION, error, trail_id, row["segments"]),
+            )
+
+
 # ── Background sync ───────────────────────────────────────────────────────────
 
 
 class TrackSync:
-    """Fetches missing tracks in a thread, slowly enough to be polite.
+    """Fetches missing tracks and analyses new ones in a thread.
 
     It polls because trails can also be changed through the MCP tools.
     """
@@ -417,6 +475,11 @@ class TrackSync:
         while not self._stop.is_set():
             try:
                 self._sync_pending()
+                # One at a time, so that new tracks do not wait for a long queue
+                trail_id = self._store.next_without_shade()
+                if trail_id is not None:
+                    self._store.update_shade(trail_id)
+                    continue
             except Exception:
                 logger.exception("Track sync failed")
             self._stop.wait(self._interval_s)
