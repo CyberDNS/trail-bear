@@ -24,6 +24,7 @@ class TrailRecord:
     gpx_url: str | None
     garmin_course_url: str | None
     last_executed_on: str | None = None
+    shade_pct: int | None = None
 
 
 @dataclass
@@ -82,6 +83,7 @@ class TrailsRepository(Protocol):
         min_drive_duration_min: float | None,
         max_drive_duration_min: float | None,
         trail_type: str | None,
+        min_shade_pct: int | None = None,
     ) -> list[TrailRecord]: ...
 
     def get_trail_by_name(self, name: str, activity_type: str | None = None) -> TrailRecord | None: ...
@@ -202,6 +204,18 @@ class SQLiteTrailsRepository:
                   difficulty TEXT,
                   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                   FOREIGN KEY(execution_id) REFERENCES executions(id) ON DELETE CASCADE,
+                  FOREIGN KEY(trail_id) REFERENCES trails(id) ON DELETE CASCADE
+                );
+
+                -- Written by the track analysis (tracks.py). A row holds a
+                -- result or an error; the version is the one of the algorithm.
+                CREATE TABLE IF NOT EXISTS trail_shade (
+                  trail_id INTEGER PRIMARY KEY,
+                  shade_pct INTEGER,
+                  pieces TEXT,
+                  version INTEGER NOT NULL,
+                  error TEXT,
+                  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                   FOREIGN KEY(trail_id) REFERENCES trails(id) ON DELETE CASCADE
                 );
 
@@ -406,6 +420,7 @@ class SQLiteTrailsRepository:
         min_drive_duration_min: float | None,
         max_drive_duration_min: float | None,
         trail_type: str | None,
+        min_shade_pct: int | None = None,
     ) -> list[TrailRecord]:
         clauses: list[str] = []
         params: list[object] = []
@@ -445,6 +460,10 @@ class SQLiteTrailsRepository:
             clauses.append("trails.drive_time_min <= ?")
             params.append(max_drive_duration_min)
 
+        if min_shade_pct is not None:
+            clauses.append("trail_shade.shade_pct >= ?")
+            params.append(min_shade_pct)
+
         if only_hiked is not None:
             if only_hiked:
                 clauses.append("EXISTS (SELECT 1 FROM executions WHERE executions.trail_id = trails.id)")
@@ -480,11 +499,14 @@ class SQLiteTrailsRepository:
             order_sql = "trails.elevation_gain_m IS NULL ASC, trails.elevation_gain_m ASC, trails.name ASC"
         elif sort_by == "drive_time_min":
             order_sql = "trails.drive_time_min IS NULL ASC, trails.drive_time_min ASC, trails.name ASC"
+        elif sort_by == "shade":
+            order_sql = "trail_shade.shade_pct IS NULL ASC, trail_shade.shade_pct DESC, trails.name ASC"
         elif sort_by == "last_executed_on":
             order_sql = "exec_stats.last_executed_on IS NULL ASC, exec_stats.last_executed_on DESC, trails.name ASC"
 
         sql = (
-            "SELECT trails.*, rating_stats.avg_overall_rating, exec_stats.last_executed_on FROM trails "
+            "SELECT trails.*, rating_stats.avg_overall_rating, exec_stats.last_executed_on, trail_shade.shade_pct FROM trails "
+            "LEFT JOIN trail_shade ON trail_shade.trail_id = trails.id "
             "LEFT JOIN ("
             "  SELECT trail_id, AVG(overall_rating) AS avg_overall_rating, COUNT(overall_rating) AS rated_count "
             "  FROM impressions "
@@ -510,11 +532,11 @@ class SQLiteTrailsRepository:
         with self._connect() as conn:
             if activity_type:
                 row = conn.execute(
-                    "SELECT * FROM trails WHERE name = ? AND LOWER(activity_type) = LOWER(?)",
+                    "SELECT trails.*, (SELECT shade_pct FROM trail_shade WHERE trail_id = trails.id) AS shade_pct FROM trails WHERE name = ? AND LOWER(activity_type) = LOWER(?)",
                     (name, activity_type),
                 ).fetchone()
             else:
-                row = conn.execute("SELECT * FROM trails WHERE name = ?", (name,)).fetchone()
+                row = conn.execute("SELECT trails.*, (SELECT shade_pct FROM trail_shade WHERE trail_id = trails.id) AS shade_pct FROM trails WHERE name = ?", (name,)).fetchone()
         if not row:
             return None
         return self._trail_from_row(row)
@@ -522,7 +544,7 @@ class SQLiteTrailsRepository:
     def get_trail_by_id(self, trail_id: int) -> TrailRecord | None:
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT trails.*, NULL AS avg_overall_rating FROM trails WHERE id = ?", (trail_id,)
+                "SELECT trails.*, (SELECT shade_pct FROM trail_shade WHERE trail_id = trails.id) AS shade_pct FROM trails WHERE id = ?", (trail_id,)
             ).fetchone()
         if not row:
             return None
@@ -530,6 +552,10 @@ class SQLiteTrailsRepository:
 
     def delete_trail(self, trail_id: int) -> bool:
         with self._connect() as conn:
+            # SQLite only cascades with foreign_keys=ON, which _connect does not set
+            conn.execute("DELETE FROM impressions WHERE trail_id = ?", (trail_id,))
+            conn.execute("DELETE FROM executions WHERE trail_id = ?", (trail_id,))
+            conn.execute("DELETE FROM trail_shade WHERE trail_id = ?", (trail_id,))
             cursor = conn.execute("DELETE FROM trails WHERE id = ?", (trail_id,))
             return cursor.rowcount > 0
 
@@ -711,6 +737,7 @@ class SQLiteTrailsRepository:
 
     def delete_execution(self, *, execution_id: int) -> bool:
         with self._connect() as conn:
+            conn.execute("DELETE FROM impressions WHERE execution_id = ?", (execution_id,))
             cursor = conn.execute("DELETE FROM executions WHERE id = ?", (execution_id,))
             return cursor.rowcount > 0
 
@@ -903,6 +930,7 @@ class SQLiteTrailsRepository:
             gpx_url=row["gpx_url"],
             garmin_course_url=row["garmin_course_url"],
             last_executed_on=str(last_executed_on) if last_executed_on is not None else None,
+            shade_pct=row["shade_pct"] if "shade_pct" in keys else None,
         )
 
     def _impression_from_row(self, row: sqlite3.Row) -> ImpressionRecord:

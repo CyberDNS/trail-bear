@@ -1,16 +1,19 @@
 """FastAPI REST API for the trails repository."""
 
 from typing import Literal
+from urllib.parse import quote
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from .repository import TrailsRepository
+from .tracks import MAX_BYTES, TrackError, TrackStore
 
 
-def make_api(repo: TrailsRepository) -> FastAPI:
-    api = FastAPI(title="TrailBear API", version="1.0.0")
+def make_api(repo: TrailsRepository, tracks: TrackStore, lifespan=None) -> FastAPI:
+    api = FastAPI(title="TrailBear API", version="1.0.0", lifespan=lifespan)
 
     # ── Pydantic schemas ──────────────────────────────────────────────────────
 
@@ -81,6 +84,7 @@ def make_api(repo: TrailsRepository) -> FastAPI:
             "gpx_url": t.gpx_url,
             "garmin_course_url": t.garmin_course_url,
             "last_executed_on": t.last_executed_on,
+            "shade_pct": t.shade_pct,
         }
 
     def _execution_dict(e) -> dict:
@@ -104,7 +108,7 @@ def make_api(repo: TrailsRepository) -> FastAPI:
         activity_type: str | None = None,
         hiked: bool | None = None,
         rated: bool | None = None,
-        sort_by: Literal["rating", "distance_km", "elevation_gain_m", "drive_time_min", "last_executed_on"] | None = None,
+        sort_by: Literal["rating", "distance_km", "elevation_gain_m", "drive_time_min", "last_executed_on", "shade"] | None = None,
         search: str | None = None,
         date_from: str | None = None,
         date_to: str | None = None,
@@ -117,6 +121,7 @@ def make_api(repo: TrailsRepository) -> FastAPI:
         min_drive_duration_min: float | None = None,
         max_drive_duration_min: float | None = None,
         trail_type: str | None = None,
+        min_shade_pct: int | None = None,
         limit: int = Query(default=200, ge=1, le=1000),
         offset: int = Query(default=0, ge=0),
     ):
@@ -139,6 +144,7 @@ def make_api(repo: TrailsRepository) -> FastAPI:
             min_drive_duration_min=min_drive_duration_min,
             max_drive_duration_min=max_drive_duration_min,
             trail_type=trail_type,
+            min_shade_pct=min_shade_pct,
         )
         return {"count": len(rows), "items": [_trail_dict(r) for r in rows]}
 
@@ -196,6 +202,68 @@ def make_api(repo: TrailsRepository) -> FastAPI:
         if not trail:
             raise HTTPException(status_code=404, detail="Trail not found")
         repo.delete_trail(trail_id)
+        tracks.delete(trail_id)
+
+    # ── Tracks (maps) ─────────────────────────────────────────────────────────
+
+    def _require_trail(trail_id: int) -> None:
+        if not repo.get_trail_by_id(trail_id):
+            raise HTTPException(status_code=404, detail="Trail not found")
+
+    @api.get("/api/track-starts")
+    def list_track_starts():
+        """Start point of every trail with a known track."""
+        items = tracks.starts()
+        return {"count": len(items), "items": items}
+
+    @api.get("/api/track-lines")
+    def list_track_lines():
+        """Simplified route of every trail with a known track, for the overview map."""
+        items = tracks.lines()
+        return {"count": len(items), "items": items}
+
+    @api.get("/api/trails/{trail_id}/track")
+    def get_track(trail_id: int):
+        _require_trail(trail_id)
+        return tracks.get(trail_id)
+
+    @api.get("/api/trails/{trail_id}/track.gpx")
+    def download_track(trail_id: int):
+        """The original GPX file."""
+        trail = repo.get_trail_by_id(trail_id)
+        gpx = tracks.get_gpx(trail_id) if trail else None
+        if gpx is None:
+            raise HTTPException(status_code=404, detail="Track not found")
+        return Response(
+            gpx,
+            media_type="application/gpx+xml",
+            headers={
+                "Content-Disposition": f"attachment; filename*=UTF-8''{quote(trail.name, safe='')}.gpx",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+    @api.post("/api/trails/{trail_id}/track/refresh")
+    def refresh_track(trail_id: int):
+        """Fetch the track from the trail's links now, replacing an uploaded one."""
+        _require_trail(trail_id)
+        error = tracks.fetch(trail_id, replace_upload=True)
+        return {**tracks.get(trail_id), "error": error}
+
+    @api.put("/api/trails/{trail_id}/track")
+    async def upload_track(trail_id: int, request: Request):
+        """Store the GPX file sent as the request body."""
+        await run_in_threadpool(_require_trail, trail_id)
+        data = bytearray()
+        async for chunk in request.stream():
+            data += chunk
+            if len(data) > MAX_BYTES:
+                raise HTTPException(status_code=413, detail="The file is too large")
+        try:
+            await run_in_threadpool(tracks.upload, trail_id, bytes(data))
+        except TrackError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        return await run_in_threadpool(tracks.get, trail_id)
 
     # ── Executions ────────────────────────────────────────────────────────────
 

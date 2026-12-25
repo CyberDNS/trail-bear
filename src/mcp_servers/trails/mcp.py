@@ -14,7 +14,8 @@ import matplotlib.pyplot as plt
 from mcp.server.fastmcp import FastMCP, Image
 from pydantic import BaseModel, ConfigDict, Field
 
-from .repository import make_repository
+from .repository import SQLiteTrailsRepository, make_repository
+from .tracks import MAX_BYTES, TrackError, TrackStore, gpx_from_text
 
 
 def _default_db_url() -> str:
@@ -61,6 +62,22 @@ mcp = FastMCP("trails", stateless_http=True, json_response=True)
 repo = make_repository(DEFAULT_DB_URL)
 repo.init_schema()
 
+_store = TrackStore(repo.db_path) if isinstance(repo, SQLiteTrailsRepository) else None
+if _store:
+    _store.init_schema()
+
+
+def _track_summary(trail_id: int) -> dict:
+    """What is known about the trail's stored track, without its points."""
+    track = _store.get(trail_id) if _store else repo.get_track(trail_id)
+    return {
+        "status": track["status"],
+        "source": "uploaded" if track["uploaded"] else track["source_url"],
+        "points": sum(len(segment) for segment in track["segments"]),
+        **(track["stats"] or {}),
+        "error": track["error"],
+    }
+
 
 class ImportTrailsInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
@@ -77,9 +94,9 @@ class ListTrailsInput(BaseModel):
     offset: int = Field(default=0, ge=0)
     hiked: bool | None = Field(default=None, description="true: only hiked, false: only not hiked, null: all")
     rated: bool | None = Field(default=None, description="true: rated, false: unrated, null: all")
-    sort_by: Literal["rating", "distance_km", "elevation_gain_m", "drive_time_min", "last_executed_on"] | None = Field(
+    sort_by: Literal["rating", "distance_km", "elevation_gain_m", "drive_time_min", "last_executed_on", "shade"] | None = Field(
         default=None,
-        description="Sort by rating, distance, ascent, or drive time",
+        description="Sort by rating, distance, ascent, drive time, last hike, or shade (most first)",
     )
     search: str | None = Field(default=None)
     date_from: str | None = Field(default=None, description="Filter hikes on/after date (YYYY-MM-DD)")
@@ -93,6 +110,9 @@ class ListTrailsInput(BaseModel):
     min_drive_duration_min: float | None = Field(default=None, ge=0)
     max_drive_duration_min: float | None = Field(default=None, ge=0)
     trail_type: str | None = Field(default=None, description="Example: Traumschleife, Auto-Pedestre")
+    min_shade_pct: int | None = Field(
+        default=None, ge=0, le=100, description="Least share of the trail in the shade of trees on a summer midday, in percent"
+    )
     format: Literal["json", "table"] = Field(default="json", description="Output format: json or markdown table")
 
 
@@ -101,6 +121,26 @@ class GetTrailInput(BaseModel):
 
     name: str = Field(..., min_length=2)
     activity_type: str | None = Field(default=None)
+
+
+class UploadTrailGpxInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    trail_name: str = Field(..., min_length=2, description="Exact name of an existing trail")
+    activity_type: str | None = Field(default=None)
+    gpx_content: str = Field(
+        ...,
+        min_length=1,
+        max_length=MAX_BYTES,
+        description=(
+            "The route: either the text of a GPX file, or, much shorter, one point per line as "
+            "lat,lon,elevation (elevation in metres, optional), e.g. 49.61234,6.51234,312. "
+            "Keep the points in order and use 5 decimals. A long recording can be thinned out to a point every "
+            "20-30 m, but keep the bends: distance, ascent, map and shade are calculated from these points. "
+            "Only pass on real coordinates, never estimate or fill in points."
+        ),
+    )
+    replace: bool = Field(default=False, description="Must be true to replace a track that the trail already has")
 
 
 class AddImpressionInput(BaseModel):
@@ -340,6 +380,7 @@ async def list_trails(params: ListTrailsInput) -> str:
         min_drive_duration_min=params.min_drive_duration_min,
         max_drive_duration_min=params.max_drive_duration_min,
         trail_type=params.trail_type,
+        min_shade_pct=params.min_shade_pct,
     )
     result = [
         {
@@ -353,6 +394,7 @@ async def list_trails(params: ListTrailsInput) -> str:
             "drive_distance_km": r.drive_distance_km,
             "drive_time_min": r.drive_time_min,
             "avg_overall_rating": r.avg_overall_rating,
+            "shade_pct": r.shade_pct,
             "garmin_course_url": r.garmin_course_url,
         }
         for r in rows
@@ -383,6 +425,8 @@ async def get_trail(params: GetTrailInput) -> str:
         "elevation_loss_m": trail.elevation_loss_m,
         "drive_distance_km": trail.drive_distance_km,
         "drive_time_min": trail.drive_time_min,
+        "shade_pct": trail.shade_pct,
+        "track": _track_summary(trail.id),
         "gpx_url": trail.gpx_url,
         "garmin_course_url": trail.garmin_course_url,
     }
@@ -428,6 +472,45 @@ async def add_trail(params: AddTrailInput) -> str:
             "drive_time_min": trail.drive_time_min,
             "gpx_url": trail.gpx_url,
             "garmin_course_url": trail.garmin_course_url,
+        },
+        indent=2,
+    )
+
+
+@mcp.tool(name="upload_trail_gpx")
+async def upload_trail_gpx(params: UploadTrailGpxInput) -> str:
+    """Store the route of an existing trail, for its map, elevation profile, shade and GPX download.
+
+    Use it for routes that have no public GPX link; otherwise set gpx_url with edit_trail and the
+    server downloads the file. Create the trail with add_trail first if needed. Empty distance and
+    elevation fields of the trail are filled in from the route. Compare the returned distance with
+    the expected one to make sure that the route is complete.
+    """
+    trail = repo.get_trail_by_name(params.trail_name, params.activity_type)
+    if not trail:
+        return f"Error: trail not found: {params.trail_name}"
+    before = _track_summary(trail.id)
+    if before["status"] == "ready" and not params.replace:
+        return f"Error: the trail already has a track ({json.dumps(before)}). Set replace to true to replace it."
+
+    try:
+        data = gpx_from_text(params.gpx_content, trail.name)
+        if _store:
+            _store.upload(trail.id, data)
+        else:
+            repo.upload_track(trail.id, data)
+    except TrackError as exc:
+        return f"Error: {exc}"
+    except Exception as exc:
+        return f"Error: {type(exc).__name__}: {exc}"
+
+    return json.dumps(
+        {
+            "ok": True,
+            "id": trail.id,
+            "name": trail.name,
+            "track": _track_summary(trail.id),
+            "note": "The shade is calculated in the background and appears as shade_pct in get_trail.",
         },
         indent=2,
     )
@@ -700,8 +783,8 @@ def _trails_as_markdown_table(rows: list[dict]) -> str:
         return "_No trails found._"
 
     lines = [
-        "| Name | Type | km | Ascent (m) | Duration | Drive (min) | ★ |",
-        "|------|------|----|------------|----------|-------------|---|",
+        "| Name | Type | km | Ascent (m) | Duration | Drive (min) | Shade | ★ |",
+        "|------|------|----|------------|----------|-------------|-------|---|",
     ]
     for r in rows:
         dist = f"{r['distance_km']:.1f}" if r["distance_km"] is not None else "—"
@@ -709,8 +792,9 @@ def _trails_as_markdown_table(rows: list[dict]) -> str:
         dur = _fmt_duration(r["hike_duration_min"])
         drive = f"{r['drive_time_min']:.0f}" if r["drive_time_min"] is not None else "—"
         rating = f"{r['avg_overall_rating']:.1f}" if r["avg_overall_rating"] is not None else "—"
+        shade = f"{r['shade_pct']}%" if r["shade_pct"] is not None else "—"
         trail_type = r["trail_type"] or "—"
-        lines.append(f"| {r['name']} | {trail_type} | {dist} | {ascent} | {dur} | {drive} | {rating} |")
+        lines.append(f"| {r['name']} | {trail_type} | {dist} | {ascent} | {dur} | {drive} | {shade} | {rating} |")
 
     return "\n".join(lines)
 
