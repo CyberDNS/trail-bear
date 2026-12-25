@@ -40,6 +40,8 @@ DEFAULT_DB_URL = _default_db_url()
 
 def _default_asset_path() -> Path:
     assets_dir = Path(__file__).resolve().parents[3] / "assets"
+    if not assets_dir.is_dir():
+        assets_dir = Path("/app/assets")  # Docker image
     preferred = assets_dir / "Traumschleifen-Saar-Hunsrück.json"
     if preferred.exists():
         return preferred
@@ -302,6 +304,11 @@ def _extract_trail_type(name: str) -> str:
 
 @mcp.tool(name="import_trails_from_asset")
 async def import_trails_from_asset(params: ImportTrailsInput) -> str:
+    """Import a list of trails from a JSON file on the server.
+
+    Without a path it imports the bundled sample: 106 "Traumschleifen", premium round trails in the
+    German Saar-Hunsrück region. Values that existing trails have and the file lacks are kept.
+    """
     path = Path(params.asset_path)
     if not path.exists():
         return f"Error: asset file not found: {path}"

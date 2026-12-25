@@ -1,8 +1,10 @@
 [project]
 name = "mcp-servers"
 version = "0.1.0"
-description = "Collection of MCP servers (driving distance + trails)"
+description = "Self-hosted hiking trail collection with maps, elevation, shade analysis and an MCP server"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
   "fastapi",
@@ -28,7 +30,7 @@ mcp-trails-http = "mcp_servers.trails.server:run"
 dev = ["pytest"]
 
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]

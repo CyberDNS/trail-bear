@@ -1,12 +1,9 @@
 services:
   trailbear:
-    build: .
+    image: ghcr.io/cyberdns/trailbear:latest
     container_name: trailbear
     restart: unless-stopped
     ports:
       - "8080:8080"
     volumes:
       - ./data:/data
-    environment:
-      TRAILS_DB_PATH: /data/trails.db
-      PORT: "8080"
