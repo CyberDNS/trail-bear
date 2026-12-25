@@ -552,6 +552,10 @@ class SQLiteTrailsRepository:
 
     def delete_trail(self, trail_id: int) -> bool:
         with self._connect() as conn:
+            # SQLite only cascades with foreign_keys=ON, which _connect does not set
+            conn.execute("DELETE FROM impressions WHERE trail_id = ?", (trail_id,))
+            conn.execute("DELETE FROM executions WHERE trail_id = ?", (trail_id,))
+            conn.execute("DELETE FROM trail_shade WHERE trail_id = ?", (trail_id,))
             cursor = conn.execute("DELETE FROM trails WHERE id = ?", (trail_id,))
             return cursor.rowcount > 0
 
@@ -733,6 +737,7 @@ class SQLiteTrailsRepository:
 
     def delete_execution(self, *, execution_id: int) -> bool:
         with self._connect() as conn:
+            conn.execute("DELETE FROM impressions WHERE execution_id = ?", (execution_id,))
             cursor = conn.execute("DELETE FROM executions WHERE id = ?", (execution_id,))
             return cursor.rowcount > 0
 
