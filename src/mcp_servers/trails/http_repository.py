@@ -142,6 +142,7 @@ class HttpTrailsRepository:
         max_drive_duration_min: float | None,
         trail_type: str | None,
         min_shade_pct: int | None = None,
+        max_shade_pct: int | None = None,
     ) -> list[TrailRecord]:
         data = self._get(
             "/api/trails",
@@ -164,6 +165,7 @@ class HttpTrailsRepository:
             max_drive_duration_min=max_drive_duration_min,
             trail_type=trail_type,
             min_shade_pct=min_shade_pct,
+            max_shade_pct=max_shade_pct,
         )
         return [self._trail(item) for item in data.get("items", [])]
 

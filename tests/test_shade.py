@@ -92,7 +92,11 @@ def test_store_filter_and_invalidate(tmp_path, monkeypatch):
         return [t.name for t in repo.list_trails(limit=10, offset=0, **{**defaults, **filters})]
 
     assert names(sort_by="shade") == ["Shady", "Sunny"]
+    assert names(sort_by="shade_asc") == ["Sunny", "Shady"]
     assert names(min_shade_pct=50) == ["Shady"]
+    assert names(max_shade_pct=50) == ["Sunny"]
+    assert names(min_shade_pct=10, max_shade_pct=90) == ["Shady", "Sunny"]
+    assert names(min_shade_pct=20, max_shade_pct=80) == []
     assert repo.get_trail_by_name("Shady").shade_pct == 90
 
     store.upload(ids[0], GPX)  # the same track keeps its result
