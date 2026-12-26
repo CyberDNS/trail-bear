@@ -154,6 +154,7 @@ function renderOverviewMap(trails, starts) {
     overviewLines = L.layerGroup().addTo(overviewMap);
     overviewMarkers = L.layerGroup().addTo(overviewMap);
     overviewMap.on('zoomend', updateOverviewLines);
+    addGpsTo(overviewMap, { position: 'topright', zoom: 13 });
     const legend = L.control({ position: 'bottomright' });
     legend.onAdd = () => {
       const el = L.DomUtil.create('div', 'map-legend');

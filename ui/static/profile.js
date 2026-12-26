@@ -15,15 +15,22 @@ const metresBetween = (a, b) =>
 function buildProfile(track) {
   const points = [];
   const shade = [];          // runs of { from, to, shaded }
-  let distance = 0;
+  let distance = 0, gain = 0, loss = 0;
   track.segments.forEach((segment, s) => {
     const start = distance;
     let elevation = segment.find(p => p[2] != null)?.[2] ?? null;
+    let reference = elevation;
     segment.forEach((point, i) => {
       if (i) distance += metresBetween(segment[i - 1], point);
       elevation = point[2] ?? elevation;
+      // Counted like on the server (track_stats): from 1 m of change
+      if (Math.abs(elevation - reference) >= 1) {
+        gain += Math.max(elevation - reference, 0);
+        loss += Math.max(reference - elevation, 0);
+        reference = elevation;
+      }
       const { x, y } = L.CRS.EPSG3857.project(L.latLng(point[0], point[1]));
-      points.push({ distance, lat: point[0], lon: point[1], elevation, x, y, gap: i === 0 });
+      points.push({ distance, gain, loss, lat: point[0], lon: point[1], elevation, x, y, gap: i === 0 });
     });
     const pieces = track.shade.pieces?.[s] ?? [];
     pieces.forEach((pct, i) => {
@@ -55,8 +62,17 @@ function placeAt(distance) {
   const between = key => a[key] == null || b[key] == null ? null : a[key] + (b[key] - a[key]) * f;
   return {
     distance, lat: between('lat'), lon: between('lon'), elevation: between('elevation'),
+    gain: between('gain'), loss: between('loss'),
     shaded: shade.find(run => distance <= run.to)?.shaded ?? null,
   };
+}
+
+// How far along the line a-b its closest point to a place is (0-1), and the
+// squared distance to it
+function closestOnLine(a, b, at) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const f = Math.max(0, Math.min(1, ((at.x - a.x) * dx + (at.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return { f, off: (a.x + dx * f - at.x) ** 2 + (a.y + dy * f - at.y) ** 2 };
 }
 
 // The distance from the start of the point on the track that is closest to a place
@@ -66,9 +82,7 @@ function nearestDistance(latlng) {
   profile.points.forEach((b, i) => {
     if (b.gap) return;
     const a = profile.points[i - 1];
-    const dx = b.x - a.x, dy = b.y - a.y;
-    const f = Math.max(0, Math.min(1, ((at.x - a.x) * dx + (at.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-    const off = (a.x + dx * f - at.x) ** 2 + (a.y + dy * f - at.y) ** 2;
+    const { f, off } = closestOnLine(a, b, at);
     if (off < best) { best = off; result = a.distance + (b.distance - a.distance) * f; }
   });
   return result;
@@ -98,6 +112,7 @@ function renderProfile(track) {
     </div>
     <div id="pfChart" tabindex="0" role="slider" aria-label="Position along the trail" aria-valuemin="0"
          aria-valuemax="${Math.round(profile.length)}" aria-valuenow="0"></div>
+    <div id="pfProgress" class="pf-progress" hidden></div>
     <div class="pf-legend">
       ${pct != null ? `<strong>${pct} % shade in summer</strong>
         <span><i style="background:${SHADE_COLOR}"></i>Shade</span><span><i style="background:${SUN_COLOR}"></i>Sun</span>`
@@ -157,8 +172,11 @@ function drawChart() {
     svg += `<text x="${x(k * 1000)}" y="${height - 4}" text-anchor="middle">${fmtNum(Number(k.toFixed(2)))}${k + kmStep > km ? ' km' : ''}</text>`;
   }
   $('pfChart').innerHTML = `<svg width="${width}" height="${height}" aria-hidden="true">${svg}
+    <rect id="pfDone" y="${PLOT.top}" width="0" height="${height - 20 - PLOT.top}"/>
+    <g id="pfBear" visibility="hidden"><image href="static/icons/icon.svg" x="-11" y="-11" width="22" height="22"/></g>
     <g id="pfCursor" visibility="hidden"><line y1="${PLOT.top}" y2="${height - 20}"/>${hasElevation ? '<circle r="5"/>' : ''}</g></svg>`;
   profileChart = { width, x, y, place: null, toDistance: px => (px - PLOT.left) / plotWidth * length };
+  showProgress();
 }
 
 // Marks a place in the profile and on the map; null removes the marks

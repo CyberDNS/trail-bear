@@ -18,6 +18,7 @@
 
 - 🗺️ **All trails on one map.** See what you have hiked and what is still to do. Zoom in to see the routes.
 - ⛰️ **Elevation profile linked to the map.** Point at a climb and see where it is, or the other way round.
+- 📍 **Where am I?** See yourself on the map, and on the trail: distance done and to go, and the ascent still to come.
 - 🌳 **Shade in summer.** TrailBear calculates how much of a trail lies in the shade of trees, and where. Sort your trails by it on a hot day.
 - 📥 **GPX included.** Tracks are downloaded from a link or uploaded, and kept. Send them from your phone to an app such as Garmin Connect.
 - 📓 **Hiking log.** Dates, ratings, weather and notes for every hike.
@@ -101,6 +102,10 @@ the path at midday in July. It uses the
 and the World Resources Institute, with a resolution of 1 m. This takes 5 to 20
 seconds per trail, in the background. Buildings, hills, and trees felled since
 about 2020 are not considered.
+
+**Your position** is only used in your browser and never sent to the server. Browsers
+allow it over HTTPS only. The page has to stay open while you walk; phones pause it
+when the screen is off and continue afterwards.
 
 **Sending GPX files** from the phone to another app needs HTTPS and a browser that
 can share files. Otherwise the file is downloaded.

@@ -174,6 +174,8 @@ function renderTrack(track, fit = true) {
   if (!trackMap) {
     trackMap = createMap('trackMap', 'bottomright', { zoomSnap: .5 });
     trackMap.on('click', () => { if (!mapExpanded) expandMap(true); });
+    // The small map always shows the whole trail
+    addGpsTo(trackMap, { position: 'bottomleft', zoom: 16, canFollow: () => mapExpanded });
     expandMap(false);
   }
   trackMap.invalidateSize();
@@ -264,6 +266,7 @@ function expandMap(expanded) {
   showPlace(null);
   trackMap.invalidateSize();
   if (trackLayer && currentTrack) fitTrack();
+  gps.views.forEach(view => { if (view.map === trackMap) { view.follow = false; drawGps(view); } });
 }
 
 async function refreshTrack() {

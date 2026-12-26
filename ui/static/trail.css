@@ -109,6 +109,14 @@
 .pf-line { fill: none; stroke: var(--green); stroke-width: 2; stroke-linejoin: round; }
 #pfCursor line { stroke: var(--text); }
 #pfCursor circle { fill: var(--text); stroke: #fff; stroke-width: 2; }
+#pfDone { fill: #fff; opacity: .6; }
+.pf-progress { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 10px 14px; border-radius: 12px; background: var(--green-light); }
+.pf-progress p { font-size: .9rem; }
+.pf-progress strong { font-variant-numeric: tabular-nums; }
+.pf-progress div strong { display: block; font-size: 1.1rem; white-space: nowrap; }
+.pf-progress span { font-size: .78rem; color: var(--text-muted); }
+.pf-progress button { width: 40px; height: 40px; flex-shrink: 0; border: none; border-radius: 50%; background: #fff; color: var(--green); font-size: 1.1rem; cursor: pointer; }
+.pf-progress button[aria-pressed="true"] { background: var(--green); color: #fff; }
 .pf-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 8px; font-size: .85rem; color: var(--text-muted); }
 .pf-legend strong { color: var(--text); margin-right: auto; }
 .pf-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
