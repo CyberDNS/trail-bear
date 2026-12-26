@@ -4,6 +4,52 @@ let debounceTimer = null;
 let hasTrack = new Set();   // ids of the trails with a stored track
 let viewMode = localStorage.getItem('trailbear-view') || 'cards';
 
+// ── Remembered in this browser ─────────────────────────────────────────────
+// Filters, sorting and the main map: { filters: {id: value}, hiked, tags, map, layer }
+const FILTER_FIELDS = ['fSearch', 'fActivity', 'fMinKm', 'fMaxKm', 'fMinAsc', 'fMaxAsc', 'fMinDrive', 'fMaxDrive',
+  'fMinShade', 'fMaxShade', 'fDateFrom', 'fDateTo'];
+let savedUi = {};
+try { savedUi = JSON.parse(localStorage.getItem('trailbear-ui')) ?? {}; } catch { /* start with the defaults */ }
+
+function saveUi(changes) {
+  Object.assign(savedUi, changes);
+  try { localStorage.setItem('trailbear-ui', JSON.stringify(savedUi)); } catch { /* storage is full or blocked */ }
+}
+
+function saveFilters() {
+  const filters = {};
+  [...FILTER_FIELDS, 'sortBy'].forEach(id => {
+    const { value } = document.getElementById(id);
+    if (value) filters[id] = value;
+  });
+  saveUi({ filters, hiked: hikedFilter, tags: [...filterTags] });
+}
+
+function restoreFilters() {
+  Object.entries(savedUi.filters ?? {}).forEach(([id, value]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.value = value;
+    if (el.tagName === 'SELECT' && el.selectedIndex < 0) el.value = '';   // the option no longer exists
+  });
+  setHiked(savedUi.hiked ?? '');
+  (savedUi.tags ?? []).forEach(key => filterTags.add(key));
+}
+
+function setHiked(value) {
+  hikedFilter = value;
+  document.querySelectorAll('.toggle-btn').forEach(b => b.classList.toggle('active', b.dataset.val === value));
+}
+
+// Remembered filters must not make anybody wonder where the trails are
+function showActiveFilters() {
+  const active = FILTER_FIELDS.filter(id => document.getElementById(id).value).length + filterTags.size + (hikedFilter ? 1 : 0);
+  document.getElementById('filterCount').textContent = active || '';
+  const clear = document.getElementById('clearFilters');
+  clear.hidden = !active;
+  clear.textContent = `✕ ${active} filter${active === 1 ? '' : 's'}`;
+}
+
 // ── View & filter toggles ──────────────────────────────────────────────────
 function setView(mode) {
   viewMode = mode;
@@ -85,6 +131,8 @@ function buildParams() {
 }
 
 async function loadTrails() {
+  saveFilters();
+  showActiveFilters();
   const container = document.getElementById('trailContainer');
   try {
     const [data, starts] = await Promise.all([
@@ -137,10 +185,12 @@ function createMap(id, controls = 'topright', options = {}) {
   L.control.zoom({ position: controls === 'topright' ? 'topleft' : controls }).addTo(map);
   const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-  }).addTo(map);
+  });
   const topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
     maxZoom: 17, attribution: '© OpenStreetMap, SRTM | © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)',
   });
+  (savedUi.layer === 'Topographic' ? topo : osm).addTo(map);
+  map.on('baselayerchange', e => saveUi({ layer: e.name }));
   L.control.layers({ 'Street': osm, 'Topographic': topo }, null, { position: controls }).addTo(map);
   // The trail panel, the filters and phone rotation all change the size
   new ResizeObserver(() => map.invalidateSize()).observe(map.getContainer());
@@ -154,6 +204,11 @@ function renderOverviewMap(trails, starts) {
     overviewLines = L.layerGroup().addTo(overviewMap);
     overviewMarkers = L.layerGroup().addTo(overviewMap);
     overviewMap.on('zoomend', updateOverviewLines);
+    if (savedUi.map) {
+      overviewMap.setView(savedUi.map.centre, savedUi.map.zoom);
+      overviewIds = savedUi.map.trails;   // the same trails: no need to zoom to them
+    }
+    overviewMap.on('moveend', saveMap);
     addGpsTo(overviewMap, { position: 'topright', zoom: 13 });
     const legend = L.control({ position: 'bottomright' });
     legend.onAdd = () => {
@@ -185,7 +240,14 @@ function renderOverviewMap(trails, starts) {
   }
   overviewIds = ids;
   overviewTrails = shown;
+  saveMap();
   updateOverviewLines(true);
+}
+
+function saveMap() {
+  if (viewMode !== 'map' || overviewIds == null) return;
+  const { lat, lng } = overviewMap.getCenter();
+  saveUi({ map: { centre: [lat, lng], zoom: overviewMap.getZoom(), trails: overviewIds } });
 }
 
 // Zoomed in, the overview shows the routes as well as the start points
@@ -310,26 +372,20 @@ function debouncedLoad() {
   debounceTimer = setTimeout(loadTrails, 350);
 }
 
-document.querySelectorAll('#fSearch,#fActivity,#fMinKm,#fMaxKm,#fMinAsc,#fMaxAsc,#fMinDrive,#fMaxDrive,#fMinShade,#fMaxShade,#fDateFrom,#fDateTo')
-  .forEach(el => el.addEventListener('input', debouncedLoad));
+FILTER_FIELDS.forEach(id => document.getElementById(id).addEventListener('input', debouncedLoad));
 
 document.querySelectorAll('.toggle-btn').forEach(btn => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    hikedFilter = btn.dataset.val;
+    setHiked(btn.dataset.val);
     loadTrails();
   });
 });
 
 function resetFilters() {
-  ['fSearch','fActivity','fMinKm','fMaxKm','fMinAsc','fMaxAsc','fMinDrive','fMaxDrive','fMinShade','fMaxShade','fDateFrom','fDateTo','sortBy']
-    .forEach(id => { document.getElementById(id).value = ''; });
-  hikedFilter = '';
+  FILTER_FIELDS.forEach(id => { document.getElementById(id).value = ''; });
+  setHiked('');
   filterTags.clear();
   renderTagFilter();
-  document.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
-  document.getElementById('hikedAll').classList.add('active');
   loadTrails();
 }
 
@@ -441,6 +497,7 @@ async function exportExcel() {
 
 // ── Boot ──────────────────────────────────────────────────────────────────
 loadStats();
+restoreFilters();
 loadTags();
 setView(viewMode);   // also loads the trails
 showRoute();

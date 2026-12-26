@@ -97,6 +97,7 @@
   <main>
     <div class="toolbar">
       <span class="count" id="trailCount">Loading…</span>
+      <button class="clear-filters" id="clearFilters" onclick="resetFilters()" title="Remove all filters" hidden></button>
       <div class="toolbar-right">
         <select class="sort-select" id="sortBy" onchange="loadTrails()">
           <option value="">Name</option>
@@ -109,7 +110,7 @@
           <option value="shade_asc">Least shade</option>
         </select>
         <button class="btn-filter-toggle" id="filterToggleBtn" onclick="toggleFilters()" title="Toggle filters">
-          ⚙ Filters
+          ⚙ Filters <span class="filter-count" id="filterCount"></span>
         </button>
         <div class="view-toggle">
           <button class="view-btn" id="btnCards" onclick="setView('cards')" title="Card view">⊞</button>
