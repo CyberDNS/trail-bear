@@ -84,6 +84,7 @@ class TrailsRepository(Protocol):
         max_drive_duration_min: float | None,
         trail_type: str | None,
         min_shade_pct: int | None = None,
+        max_shade_pct: int | None = None,
     ) -> list[TrailRecord]: ...
 
     def get_trail_by_name(self, name: str, activity_type: str | None = None) -> TrailRecord | None: ...
@@ -421,6 +422,7 @@ class SQLiteTrailsRepository:
         max_drive_duration_min: float | None,
         trail_type: str | None,
         min_shade_pct: int | None = None,
+        max_shade_pct: int | None = None,
     ) -> list[TrailRecord]:
         clauses: list[str] = []
         params: list[object] = []
@@ -463,6 +465,9 @@ class SQLiteTrailsRepository:
         if min_shade_pct is not None:
             clauses.append("trail_shade.shade_pct >= ?")
             params.append(min_shade_pct)
+        if max_shade_pct is not None:
+            clauses.append("trail_shade.shade_pct <= ?")
+            params.append(max_shade_pct)
 
         if only_hiked is not None:
             if only_hiked:
@@ -501,6 +506,8 @@ class SQLiteTrailsRepository:
             order_sql = "trails.drive_time_min IS NULL ASC, trails.drive_time_min ASC, trails.name ASC"
         elif sort_by == "shade":
             order_sql = "trail_shade.shade_pct IS NULL ASC, trail_shade.shade_pct DESC, trails.name ASC"
+        elif sort_by == "shade_asc":
+            order_sql = "trail_shade.shade_pct IS NULL ASC, trail_shade.shade_pct ASC, trails.name ASC"
         elif sort_by == "last_executed_on":
             order_sql = "exec_stats.last_executed_on IS NULL ASC, exec_stats.last_executed_on DESC, trails.name ASC"
 

@@ -96,9 +96,9 @@ class ListTrailsInput(BaseModel):
     offset: int = Field(default=0, ge=0)
     hiked: bool | None = Field(default=None, description="true: only hiked, false: only not hiked, null: all")
     rated: bool | None = Field(default=None, description="true: rated, false: unrated, null: all")
-    sort_by: Literal["rating", "distance_km", "elevation_gain_m", "drive_time_min", "last_executed_on", "shade"] | None = Field(
+    sort_by: Literal["rating", "distance_km", "elevation_gain_m", "drive_time_min", "last_executed_on", "shade", "shade_asc"] | None = Field(
         default=None,
-        description="Sort by rating, distance, ascent, drive time, last hike, or shade (most first)",
+        description="Sort by rating, distance, ascent, drive time, last hike, shade (most first), or shade_asc (least first)",
     )
     search: str | None = Field(default=None)
     date_from: str | None = Field(default=None, description="Filter hikes on/after date (YYYY-MM-DD)")
@@ -114,6 +114,9 @@ class ListTrailsInput(BaseModel):
     trail_type: str | None = Field(default=None, description="Example: Traumschleife, Auto-Pedestre")
     min_shade_pct: int | None = Field(
         default=None, ge=0, le=100, description="Least share of the trail in the shade of trees on a summer midday, in percent"
+    )
+    max_shade_pct: int | None = Field(
+        default=None, ge=0, le=100, description="Greatest share of the trail in the shade, for sunny trails, in percent"
     )
     format: Literal["json", "table"] = Field(default="json", description="Output format: json or markdown table")
 
@@ -388,6 +391,7 @@ async def list_trails(params: ListTrailsInput) -> str:
         max_drive_duration_min=params.max_drive_duration_min,
         trail_type=params.trail_type,
         min_shade_pct=params.min_shade_pct,
+        max_shade_pct=params.max_shade_pct,
     )
     result = [
         {

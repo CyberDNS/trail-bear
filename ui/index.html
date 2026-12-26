@@ -77,8 +77,11 @@
       </div>
     </div>
     <div class="filter-group">
-      <label for="fMinShade">Shade in summer, at least (%)</label>
-      <input type="number" id="fMinShade" placeholder="Min" min="0" max="100" step="10">
+      <label>Shade in summer (%)</label>
+      <div class="range-row">
+        <input type="number" id="fMinShade" placeholder="Min" min="0" max="100" step="10">
+        <input type="number" id="fMaxShade" placeholder="Max" min="0" max="100" step="10">
+      </div>
     </div>
     <div class="filter-group">
       <label>Hiked between</label>
@@ -102,6 +105,7 @@
           <option value="last_executed_on">Last hiked</option>
           <option value="rating">Rating</option>
           <option value="shade">Most shade</option>
+          <option value="shade_asc">Least shade</option>
         </select>
         <button class="btn-filter-toggle" id="filterToggleBtn" onclick="toggleFilters()" title="Toggle filters">
           ⚙ Filters

@@ -76,6 +76,7 @@ function buildParams() {
   if (v('fMinDrive')) p.set('min_drive_duration_min', v('fMinDrive'));
   if (v('fMaxDrive')) p.set('max_drive_duration_min', v('fMaxDrive'));
   if (v('fMinShade')) p.set('min_shade_pct', v('fMinShade'));
+  if (v('fMaxShade')) p.set('max_shade_pct', v('fMaxShade'));
   if (v('fDateFrom')) p.set('date_from', v('fDateFrom'));
   if (v('fDateTo')) p.set('date_to', v('fDateTo'));
   if (v('sortBy')) p.set('sort_by', v('sortBy'));
@@ -317,7 +318,7 @@ function debouncedLoad() {
   debounceTimer = setTimeout(loadTrails, 350);
 }
 
-document.querySelectorAll('#fSearch,#fActivity,#fTrailType,#fMinKm,#fMaxKm,#fMinAsc,#fMaxAsc,#fMinDrive,#fMaxDrive,#fMinShade,#fDateFrom,#fDateTo')
+document.querySelectorAll('#fSearch,#fActivity,#fTrailType,#fMinKm,#fMaxKm,#fMinAsc,#fMaxAsc,#fMinDrive,#fMaxDrive,#fMinShade,#fMaxShade,#fDateFrom,#fDateTo')
   .forEach(el => el.addEventListener('input', debouncedLoad));
 
 document.querySelectorAll('.toggle-btn').forEach(btn => {
@@ -330,7 +331,7 @@ document.querySelectorAll('.toggle-btn').forEach(btn => {
 });
 
 function resetFilters() {
-  ['fSearch','fActivity','fTrailType','fMinKm','fMaxKm','fMinAsc','fMaxAsc','fMinDrive','fMaxDrive','fMinShade','fDateFrom','fDateTo','sortBy']
+  ['fSearch','fActivity','fTrailType','fMinKm','fMaxKm','fMinAsc','fMaxAsc','fMinDrive','fMaxDrive','fMinShade','fMaxShade','fDateFrom','fDateTo','sortBy']
     .forEach(id => { document.getElementById(id).value = ''; });
   hikedFilter = '';
   document.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
