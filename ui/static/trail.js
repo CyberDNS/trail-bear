@@ -5,6 +5,7 @@ let currentTrailId = null;
 let currentTrail = null;
 let currentTrack = null;
 let currentHikes = [];      // each with its impressions, newest first
+let editingTags = false;
 let editingHike = null;     // null, 'new' or the id of a hike
 let trackMap = null, trackLayer = null, mapExpanded = false;
 
@@ -63,6 +64,7 @@ function showRoute() {
   currentTrailId = id;
   currentTrail = currentTrack = editingHike = null;
   currentHikes = [];
+  editingTags = false;
   toggleMenu(false);
   expandMap(false);
   $('trailView').hidden = !id;
@@ -342,11 +344,12 @@ function renderInfo() {
   $('tvInfo').innerHTML = `
     <h2 class="tv-title">${esc(t.name)}</h2>
     <div class="tv-sub">
-      ${t.trail_type ? `<span class="card-type ${typeClass(t.trail_type)}">${esc(t.trail_type)}</span>` : ''}
       ${t.activity_type !== 'hiking' ? `<span>${esc(t.activity_type)}</span>` : ''}
       ${rating != null ? `<span><span class="stars">★</span> ${fmtNum(rating, 1)}</span>` : ''}
       <span>${currentHikes.length ? `Hiked ${currentHikes.length === 1 ? 'once' : `${currentHikes.length} times`}` : 'Not hiked yet'}</span>
     </div>
+    <div class="tags tv-tags">${editingTags ? '' : renderTags(t.tags)}<button class="tag-add" onclick="editTags()" aria-expanded="${editingTags}">${editingTags ? '✓ Done' : t.tags.length ? '＋' : '＋ Tag'}</button></div>
+    <div id="tvTagEditor"></div>
     <div class="tv-stats">
       ${stat(fmtNum(t.distance_km, 1, ' km'), 'Distance')}
       ${stat(fmtNum(t.elevation_gain_m, 0, ' m'), 'Ascent')}
@@ -361,6 +364,7 @@ function renderInfo() {
       <button class="tv-action" onclick="editHike('new')">${icon('plus')}Log hike</button>
     </div>
     ${renderNotices(track, ready)}`;
+  if (editingTags) showTagEditor();
 
   const link = (label, url) => /^https?:/i.test(url ?? '')
     ? `<a href="${esc(url)}" target="_blank" rel="noopener">${icon('link')}${label}</a>` : '';
@@ -423,6 +427,28 @@ async function useFoundLink() {
   } catch (e) { toast(e.message, true); }
 }
 
+// ── Tags ───────────────────────────────────────────────────────────────────
+
+function editTags() {
+  editingTags = !editingTags;
+  renderInfo();
+}
+
+// Every change is saved at once
+function showTagEditor() {
+  const id = currentTrailId;
+  const editor = createTagEditor($('tvTagEditor'), async tags => {
+    try {
+      const trail = await api('PATCH', `/api/trails/${id}`, { tags });
+      await loadTags();
+      if (id === currentTrailId) { currentTrail.tags = trail.tags; renderInfo(); }
+      loadTrails();
+    } catch (e) { toast(e.message, true); }
+  });
+  editor.set(currentTrail.tags);
+  if (!isTouch) editor.focus();   // the keyboard would cover the suggestions
+}
+
 // ── Menu ───────────────────────────────────────────────────────────────────
 
 function toggleMenu(open = $('tvMenu').hidden) {
@@ -443,7 +469,7 @@ async function deleteCurrentTrail() {
     await api('DELETE', `/api/trails/${currentTrailId}`);
     toast('Trail deleted');
     closeTrail();
-    loadTrails(); loadStats();
+    loadTrails(); loadStats(); loadTags();
   } catch (e) { toast(e.message, true); }
 }
 

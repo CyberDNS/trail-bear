@@ -57,7 +57,6 @@ class HttpTrailsRepository:
             id=d["id"],
             name=d["name"],
             activity_type=d["activity_type"],
-            trail_type=d.get("trail_type"),
             url=d.get("url"),
             description=d.get("description"),
             distance_km=d.get("distance_km"),
@@ -70,6 +69,7 @@ class HttpTrailsRepository:
             gpx_url=d.get("gpx_url"),
             garmin_course_url=d.get("garmin_course_url"),
             shade_pct=d.get("shade_pct"),
+            tags=d.get("tags") or [],
         )
 
     def _execution(self, d: dict) -> ExecutionRecord:
@@ -111,6 +111,12 @@ class HttpTrailsRepository:
                 return None
             raise
 
+    def list_tags(self) -> list[dict]:
+        return self._get("/api/tags")["items"]
+
+    def rename_tag(self, old: str, new: str) -> int:
+        return self._post("/api/tags/rename", {"old": old, "new": new})["trails"]
+
     def get_track(self, trail_id: int) -> dict:
         return self._get(f"/api/trails/{trail_id}/track")
 
@@ -140,7 +146,7 @@ class HttpTrailsRepository:
         max_ascend_m: int | None,
         min_drive_duration_min: float | None,
         max_drive_duration_min: float | None,
-        trail_type: str | None,
+        tags: list[str] | None = None,
         min_shade_pct: int | None = None,
         max_shade_pct: int | None = None,
     ) -> list[TrailRecord]:
@@ -163,7 +169,7 @@ class HttpTrailsRepository:
             max_ascend_m=max_ascend_m,
             min_drive_duration_min=min_drive_duration_min,
             max_drive_duration_min=max_drive_duration_min,
-            trail_type=trail_type,
+            tags=tags or None,
             min_shade_pct=min_shade_pct,
             max_shade_pct=max_shade_pct,
         )

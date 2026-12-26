@@ -22,7 +22,8 @@
 - 🌳 **Shade in summer.** TrailBear calculates how much of a trail lies in the shade of trees, and where. Sort your trails by it on a hot day.
 - 📥 **GPX included.** Tracks are downloaded from a link or uploaded, and kept. Send them from your phone to an app such as Garmin Connect.
 - 📓 **Hiking log.** Dates, ratings, weather and notes for every hike.
-- 🔎 **Find the right trail.** Filter by distance, ascent, drive time, shade and more.
+- 🏷️ **Tags.** Mark trails with your own words, such as *river* or *with kids*, and combine them in the filter.
+- 🔎 **Find the right trail.** Filter by tags, distance, ascent, drive time, shade and more.
 - 🤖 **MCP server.** Ask Claude or another assistant: *"Which trail under an hour's drive has at least 80 % shade?"*
 - 🏠 **Yours.** One container and one SQLite file. No account, no cloud.
 
@@ -79,6 +80,7 @@ Then just ask:
 |---|---|
 | `list_trails`, `get_trail` | Search, filter and sort trails, see one in detail |
 | `add_trail`, `edit_trail` | Add or change a trail |
+| `list_tags`, `rename_tag` | The tags in use; rename one on all trails, or merge two |
 | `upload_trail_gpx` | Store a route from GPX text or `lat,lon,elevation` lines |
 | `set_trail_garmin_course` | Link a Garmin Connect course |
 | `import_trails_from_asset` | Import a list of trails, by default the sample |

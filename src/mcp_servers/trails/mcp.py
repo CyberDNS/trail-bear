@@ -15,6 +15,7 @@ from mcp.server.fastmcp import FastMCP, Image
 from pydantic import BaseModel, ConfigDict, Field
 
 from .repository import SQLiteTrailsRepository, make_repository
+from .tags import tag_key
 from .tracks import MAX_BYTES, TrackError, TrackStore, gpx_from_text
 
 
@@ -111,7 +112,7 @@ class ListTrailsInput(BaseModel):
     max_ascend_m: int | None = Field(default=None, ge=0)
     min_drive_duration_min: float | None = Field(default=None, ge=0)
     max_drive_duration_min: float | None = Field(default=None, ge=0)
-    trail_type: str | None = Field(default=None, description="Example: Traumschleife, Auto-Pedestre")
+    tags: list[str] = Field(default=[], description="Only trails that have all of these tags, see list_tags")
     min_shade_pct: int | None = Field(
         default=None, ge=0, le=100, description="Least share of the trail in the shade of trees on a summer midday, in percent"
     )
@@ -126,6 +127,13 @@ class GetTrailInput(BaseModel):
 
     name: str = Field(..., min_length=2)
     activity_type: str | None = Field(default=None)
+
+
+class RenameTagInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    old: str = Field(..., min_length=1)
+    new: str = Field(..., min_length=1)
 
 
 class UploadTrailGpxInput(BaseModel):
@@ -163,7 +171,10 @@ class AddTrailInput(BaseModel):
 
     name: str = Field(..., min_length=2)
     activity_type: str = Field(default="hiking")
-    trail_type: str | None = Field(default=None)
+    tags: list[str] = Field(
+        default=[],
+        description="Free tags, e.g. Traumschleife, with kids, river. Reuse the ones from list_tags where they fit",
+    )
     url: str | None = Field(default=None)
     description: str | None = Field(default=None)
     distance_km: float | None = Field(default=None, ge=0)
@@ -249,7 +260,8 @@ class EditTrailInput(BaseModel):
     trail_name: str = Field(..., min_length=2)
     activity_type: str | None = Field(default=None)
     new_name: str | None = Field(default=None, min_length=2)
-    trail_type: str | None = Field(default=None)
+    add_tags: list[str] = Field(default=[], description="Tags to add. Reuse the ones from list_tags where they fit")
+    remove_tags: list[str] = Field(default=[], description="Tags to remove")
     url: str | None = Field(default=None)
     description: str | None = Field(default=None)
     distance_km: float | None = Field(default=None, ge=0)
@@ -296,13 +308,13 @@ def _extract_hike_duration_min(description: str | None) -> float | None:
     return round(hours * 60.0, 1)
 
 
-def _extract_trail_type(name: str) -> str:
+def _tags_from_name(name: str) -> list[str]:
     normalized = name.strip().lower()
     if normalized.startswith("traumschleife"):
-        return "Traumschleife"
+        return ["Traumschleife"]
     if normalized.startswith("auto-pedestre") or normalized.startswith("auto-pédestre"):
-        return "Auto-Pedestre"
-    return "Other"
+        return ["Auto-Pédestre"]
+    return []
 
 
 @mcp.tool(name="import_trails_from_asset")
@@ -336,11 +348,10 @@ async def import_trails_from_asset(params: ImportTrailsInput) -> str:
         record = {
             "name": name.strip(),
             "activity_type": params.activity_type,
-            "trail_type": (
-                row.get("Trail Type")
-                or row.get("Typ")
-                or row.get("Wegtyp")
-                or _extract_trail_type(name)
+            "tags": (
+                row.get("Tags")
+                or [t for t in (row.get("Trail Type"), row.get("Typ"), row.get("Wegtyp")) if t]
+                or _tags_from_name(name)
             ),
             "url": row.get("URL"),
             "description": row.get("Beschreibung"),
@@ -389,7 +400,7 @@ async def list_trails(params: ListTrailsInput) -> str:
         max_ascend_m=params.max_ascend_m,
         min_drive_duration_min=params.min_drive_duration_min,
         max_drive_duration_min=params.max_drive_duration_min,
-        trail_type=params.trail_type,
+        tags=params.tags,
         min_shade_pct=params.min_shade_pct,
         max_shade_pct=params.max_shade_pct,
     )
@@ -398,7 +409,7 @@ async def list_trails(params: ListTrailsInput) -> str:
             "id": r.id,
             "name": r.name,
             "activity_type": r.activity_type,
-            "trail_type": r.trail_type,
+            "tags": r.tags,
             "distance_km": r.distance_km,
             "hike_duration_min": r.hike_duration_min,
             "elevation_gain_m": r.elevation_gain_m,
@@ -417,6 +428,21 @@ async def list_trails(params: ListTrailsInput) -> str:
     return json.dumps({"count": len(result), "items": result}, indent=2)
 
 
+@mcp.tool(name="list_tags")
+async def list_tags() -> str:
+    """All tags in use, with the number of trails that have them."""
+    return json.dumps(repo.list_tags(), indent=2, ensure_ascii=False)
+
+
+@mcp.tool(name="rename_tag")
+async def rename_tag(params: RenameTagInput) -> str:
+    """Rename a tag on all trails, e.g. to correct its spelling. If the new tag exists already, both become one."""
+    try:
+        return json.dumps({"ok": True, "trails": repo.rename_tag(params.old, params.new)})
+    except Exception as exc:
+        return f"Error: {exc}"
+
+
 @mcp.tool(name="get_trail")
 async def get_trail(params: GetTrailInput) -> str:
     trail = repo.get_trail_by_name(params.name, params.activity_type)
@@ -427,7 +453,7 @@ async def get_trail(params: GetTrailInput) -> str:
         "id": trail.id,
         "name": trail.name,
         "activity_type": trail.activity_type,
-        "trail_type": trail.trail_type,
+        "tags": trail.tags,
         "url": trail.url,
         "description": trail.description,
         "distance_km": trail.distance_km,
@@ -449,7 +475,7 @@ async def add_trail(params: AddTrailInput) -> str:
     payload = {
         "name": params.name,
         "activity_type": params.activity_type,
-        "trail_type": params.trail_type,
+        "tags": params.tags,
         "url": params.url,
         "description": params.description,
         "distance_km": params.distance_km,
@@ -472,7 +498,7 @@ async def add_trail(params: AddTrailInput) -> str:
             "id": trail.id,
             "name": trail.name,
             "activity_type": trail.activity_type,
-            "trail_type": trail.trail_type,
+            "tags": trail.tags,
             "url": trail.url,
             "description": trail.description,
             "distance_km": trail.distance_km,
@@ -729,9 +755,8 @@ async def set_trail_garmin_course(params: SetTrailGarminCourseInput) -> str:
 
 @mcp.tool(name="edit_trail")
 async def edit_trail(params: EditTrailInput) -> str:
-    updates: dict[str, float | int | str | None] = {}
+    updates: dict[str, float | int | str | list[str] | None] = {}
     editable_fields = (
-        "trail_type",
         "url",
         "description",
         "distance_km",
@@ -752,6 +777,10 @@ async def edit_trail(params: EditTrailInput) -> str:
             updates[field_name] = getattr(params, field_name)
 
     try:
+        if params.add_tags or params.remove_tags:
+            current = repo.get_trail_by_name(params.trail_name, params.activity_type)
+            removed = {tag_key(tag) for tag in params.remove_tags}
+            updates["tags"] = [t for t in (current.tags if current else []) if tag_key(t) not in removed] + params.add_tags
         trail = repo.update_trail(
             trail_name=params.trail_name,
             activity_type=params.activity_type,
@@ -765,7 +794,7 @@ async def edit_trail(params: EditTrailInput) -> str:
             "id": trail.id,
             "name": trail.name,
             "activity_type": trail.activity_type,
-            "trail_type": trail.trail_type,
+            "tags": trail.tags,
             "url": trail.url,
             "description": trail.description,
             "distance_km": trail.distance_km,
@@ -794,7 +823,7 @@ def _trails_as_markdown_table(rows: list[dict]) -> str:
         return "_No trails found._"
 
     lines = [
-        "| Name | Type | km | Ascent (m) | Duration | Drive (min) | Shade | ★ |",
+        "| Name | Tags | km | Ascent (m) | Duration | Drive (min) | Shade | ★ |",
         "|------|------|----|------------|----------|-------------|-------|---|",
     ]
     for r in rows:
@@ -804,8 +833,8 @@ def _trails_as_markdown_table(rows: list[dict]) -> str:
         drive = f"{r['drive_time_min']:.0f}" if r["drive_time_min"] is not None else "—"
         rating = f"{r['avg_overall_rating']:.1f}" if r["avg_overall_rating"] is not None else "—"
         shade = f"{r['shade_pct']}%" if r["shade_pct"] is not None else "—"
-        trail_type = r["trail_type"] or "—"
-        lines.append(f"| {r['name']} | {trail_type} | {dist} | {ascent} | {dur} | {drive} | {shade} | {rating} |")
+        tags = ", ".join(r["tags"]) or "—"
+        lines.append(f"| {r['name']} | {tags} | {dist} | {ascent} | {dur} | {drive} | {shade} | {rating} |")
 
     return "\n".join(lines)
 

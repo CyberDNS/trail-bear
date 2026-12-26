@@ -1,9 +1,19 @@
 from __future__ import annotations
 
+import json
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
+
+from . import tags as tag_table
+
+_TAGS = (
+    "(SELECT json_group_array(tag) FROM (SELECT tag FROM trail_tags WHERE trail_id = trails.id ORDER BY id)) AS tags"
+)
+_SELECT_TRAIL = (
+    f"SELECT trails.*, (SELECT shade_pct FROM trail_shade WHERE trail_id = trails.id) AS shade_pct, {_TAGS} FROM trails "
+)
 
 
 @dataclass
@@ -11,7 +21,6 @@ class TrailRecord:
     id: int
     name: str
     activity_type: str
-    trail_type: str | None
     url: str | None
     description: str | None
     distance_km: float | None
@@ -25,6 +34,7 @@ class TrailRecord:
     garmin_course_url: str | None
     last_executed_on: str | None = None
     shade_pct: int | None = None
+    tags: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -82,7 +92,7 @@ class TrailsRepository(Protocol):
         max_ascend_m: int | None,
         min_drive_duration_min: float | None,
         max_drive_duration_min: float | None,
-        trail_type: str | None,
+        tags: list[str] | None = None,
         min_shade_pct: int | None = None,
         max_shade_pct: int | None = None,
     ) -> list[TrailRecord]: ...
@@ -149,6 +159,10 @@ class TrailsRepository(Protocol):
 
     def get_stats(self) -> TrailStats: ...
 
+    def list_tags(self) -> list[dict]: ...
+
+    def rename_tag(self, old: str, new: str) -> int: ...
+
 
 class SQLiteTrailsRepository:
     def __init__(self, db_path: Path):
@@ -170,7 +184,6 @@ class SQLiteTrailsRepository:
                   id INTEGER PRIMARY KEY AUTOINCREMENT,
                   name TEXT NOT NULL,
                   activity_type TEXT NOT NULL,
-                  trail_type TEXT,
                   url TEXT,
                   description TEXT,
                   distance_km REAL,
@@ -226,8 +239,6 @@ class SQLiteTrailsRepository:
                   ON impressions(execution_id);
                 CREATE INDEX IF NOT EXISTS idx_trails_activity_type
                   ON trails(activity_type);
-                CREATE INDEX IF NOT EXISTS idx_trails_trail_type
-                  ON trails(trail_type);
                 """
             )
             existing_columns = {
@@ -296,7 +307,7 @@ class SQLiteTrailsRepository:
             conn.execute("CREATE INDEX IF NOT EXISTS idx_executions_trail_id ON executions(trail_id)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_impressions_execution_id ON impressions(execution_id)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_trails_activity_type ON trails(activity_type)")
-            conn.execute("CREATE INDEX IF NOT EXISTS idx_trails_trail_type ON trails(trail_type)")
+            tag_table.create_table(conn)
 
     def upsert_trail(self, payload: dict) -> int:
         with self._connect() as conn:
@@ -304,15 +315,14 @@ class SQLiteTrailsRepository:
             conn.execute(
                 """
                 INSERT INTO trails (
-                  name, activity_type, trail_type, url, description, distance_km,
+                  name, activity_type, url, description, distance_km,
                   hike_duration_min,
                   elevation_gain_m, elevation_loss_m,
                   drive_distance_km, drive_time_min,
                   gpx_url, garmin_course_url
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(name, activity_type) DO UPDATE SET
-                  trail_type=COALESCE(excluded.trail_type, trail_type),
                   url=COALESCE(excluded.url, url),
                   description=COALESCE(excluded.description, description),
                   distance_km=COALESCE(excluded.distance_km, distance_km),
@@ -328,7 +338,6 @@ class SQLiteTrailsRepository:
                 (
                     payload["name"],
                     activity_type,
-                    payload.get("trail_type"),
                     payload.get("url"),
                     payload.get("description"),
                     payload.get("distance_km"),
@@ -349,6 +358,7 @@ class SQLiteTrailsRepository:
                 raise RuntimeError(f"Failed to upsert trail: {payload['name']}")
 
             trail_id = int(row["id"])
+            tag_table.add_tags(conn, trail_id, payload.get("tags") or [])
             for date_str in payload.get("source_hike_dates", []):
                 conn.execute(
                     "INSERT OR IGNORE INTO executions (trail_id, executed_on) VALUES (?, ?)",
@@ -364,18 +374,17 @@ class SQLiteTrailsRepository:
                 conn.execute(
                     """
                     INSERT INTO trails (
-                      name, activity_type, trail_type, url, description, distance_km,
+                      name, activity_type, url, description, distance_km,
                       hike_duration_min,
                       elevation_gain_m, elevation_loss_m,
                       drive_distance_km, drive_time_min,
                       gpx_url, garmin_course_url
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         payload["name"],
                         activity_type,
-                        payload.get("trail_type"),
                         payload.get("url"),
                         payload.get("description"),
                         payload.get("distance_km"),
@@ -391,8 +400,12 @@ class SQLiteTrailsRepository:
             except sqlite3.IntegrityError as exc:
                 raise ValueError("A trail with this name and activity_type already exists") from exc
 
+            trail_id = conn.execute(
+                "SELECT id FROM trails WHERE name = ? AND activity_type = ?", (payload["name"], activity_type)
+            ).fetchone()["id"]
+            tag_table.add_tags(conn, trail_id, payload.get("tags") or [])
             row = conn.execute(
-                "SELECT * FROM trails WHERE name = ? AND activity_type = ?",
+                _SELECT_TRAIL + "WHERE name = ? AND activity_type = ?",
                 (payload["name"], activity_type),
             ).fetchone()
 
@@ -420,7 +433,7 @@ class SQLiteTrailsRepository:
         max_ascend_m: int | None,
         min_drive_duration_min: float | None,
         max_drive_duration_min: float | None,
-        trail_type: str | None,
+        tags: list[str] | None = None,
         min_shade_pct: int | None = None,
         max_shade_pct: int | None = None,
     ) -> list[TrailRecord]:
@@ -434,9 +447,9 @@ class SQLiteTrailsRepository:
         if search:
             clauses.append("LOWER(trails.name) LIKE ?")
             params.append(f"%{search.lower()}%")
-        if trail_type:
-            clauses.append("LOWER(COALESCE(trails.trail_type, '')) = ?")
-            params.append(trail_type.lower())
+        for tag in tags or []:
+            clauses.append("EXISTS (SELECT 1 FROM trail_tags WHERE trail_id = trails.id AND key = ?)")
+            params.append(tag_table.tag_key(tag))
         if min_length_km is not None:
             clauses.append("trails.distance_km >= ?")
             params.append(min_length_km)
@@ -512,7 +525,8 @@ class SQLiteTrailsRepository:
             order_sql = "exec_stats.last_executed_on IS NULL ASC, exec_stats.last_executed_on DESC, trails.name ASC"
 
         sql = (
-            "SELECT trails.*, rating_stats.avg_overall_rating, exec_stats.last_executed_on, trail_shade.shade_pct FROM trails "
+            "SELECT trails.*, rating_stats.avg_overall_rating, exec_stats.last_executed_on, trail_shade.shade_pct, "
+            f"{_TAGS} FROM trails "
             "LEFT JOIN trail_shade ON trail_shade.trail_id = trails.id "
             "LEFT JOIN ("
             "  SELECT trail_id, AVG(overall_rating) AS avg_overall_rating, COUNT(overall_rating) AS rated_count "
@@ -539,11 +553,11 @@ class SQLiteTrailsRepository:
         with self._connect() as conn:
             if activity_type:
                 row = conn.execute(
-                    "SELECT trails.*, (SELECT shade_pct FROM trail_shade WHERE trail_id = trails.id) AS shade_pct FROM trails WHERE name = ? AND LOWER(activity_type) = LOWER(?)",
+                    _SELECT_TRAIL + "WHERE name = ? AND LOWER(activity_type) = LOWER(?)",
                     (name, activity_type),
                 ).fetchone()
             else:
-                row = conn.execute("SELECT trails.*, (SELECT shade_pct FROM trail_shade WHERE trail_id = trails.id) AS shade_pct FROM trails WHERE name = ?", (name,)).fetchone()
+                row = conn.execute(_SELECT_TRAIL + "WHERE name = ?", (name,)).fetchone()
         if not row:
             return None
         return self._trail_from_row(row)
@@ -551,7 +565,7 @@ class SQLiteTrailsRepository:
     def get_trail_by_id(self, trail_id: int) -> TrailRecord | None:
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT trails.*, (SELECT shade_pct FROM trail_shade WHERE trail_id = trails.id) AS shade_pct FROM trails WHERE id = ?", (trail_id,)
+                _SELECT_TRAIL + "WHERE id = ?", (trail_id,)
             ).fetchone()
         if not row:
             return None
@@ -563,6 +577,7 @@ class SQLiteTrailsRepository:
             conn.execute("DELETE FROM impressions WHERE trail_id = ?", (trail_id,))
             conn.execute("DELETE FROM executions WHERE trail_id = ?", (trail_id,))
             conn.execute("DELETE FROM trail_shade WHERE trail_id = ?", (trail_id,))
+            conn.execute("DELETE FROM trail_tags WHERE trail_id = ?", (trail_id,))
             cursor = conn.execute("DELETE FROM trails WHERE id = ?", (trail_id,))
             return cursor.rowcount > 0
 
@@ -807,7 +822,7 @@ class SQLiteTrailsRepository:
                     (garmin_course_url, trail_name, activity_type),
                 )
                 row = conn.execute(
-                    "SELECT * FROM trails WHERE name = ? AND LOWER(activity_type) = LOWER(?)",
+                    _SELECT_TRAIL + "WHERE name = ? AND LOWER(activity_type) = LOWER(?)",
                     (trail_name, activity_type),
                 ).fetchone()
             else:
@@ -819,7 +834,7 @@ class SQLiteTrailsRepository:
                     """,
                     (garmin_course_url, trail_name),
                 )
-                row = conn.execute("SELECT * FROM trails WHERE name = ?", (trail_name,)).fetchone()
+                row = conn.execute(_SELECT_TRAIL + "WHERE name = ?", (trail_name,)).fetchone()
         if not row:
             raise ValueError(f"Trail not found: {trail_name}")
         return self._trail_from_row(row)
@@ -829,11 +844,10 @@ class SQLiteTrailsRepository:
         *,
         trail_name: str,
         activity_type: str | None,
-        updates: dict[str, float | int | str | None],
+        updates: dict[str, float | int | str | list[str] | None],
     ) -> TrailRecord:
         allowed_fields = (
             "name",
-            "trail_type",
             "url",
             "description",
             "distance_km",
@@ -845,6 +859,8 @@ class SQLiteTrailsRepository:
             "gpx_url",
             "garmin_course_url",
         )
+        updates = dict(updates)
+        tags = updates.pop("tags", None)
         invalid_fields = [field for field in updates if field not in allowed_fields]
         if invalid_fields:
             raise ValueError(f"Unsupported trail fields: {', '.join(invalid_fields)}")
@@ -852,14 +868,17 @@ class SQLiteTrailsRepository:
         with self._connect() as conn:
             if activity_type:
                 row = conn.execute(
-                    "SELECT * FROM trails WHERE name = ? AND LOWER(activity_type) = LOWER(?)",
+                    _SELECT_TRAIL + "WHERE name = ? AND LOWER(activity_type) = LOWER(?)",
                     (trail_name, activity_type),
                 ).fetchone()
             else:
-                row = conn.execute("SELECT * FROM trails WHERE name = ?", (trail_name,)).fetchone()
+                row = conn.execute(_SELECT_TRAIL + "WHERE name = ?", (trail_name,)).fetchone()
 
             if not row:
                 raise ValueError(f"Trail not found: {trail_name}")
+
+            if tags is not None:
+                tag_table.set_tags(conn, int(row["id"]), tags)
 
             if updates:
                 set_clauses: list[str] = []
@@ -878,11 +897,19 @@ class SQLiteTrailsRepository:
                 except sqlite3.IntegrityError as exc:
                     raise ValueError("A trail with this name and activity_type already exists") from exc
 
-            updated = conn.execute("SELECT * FROM trails WHERE id = ?", (int(row["id"]),)).fetchone()
+            updated = conn.execute(_SELECT_TRAIL + "WHERE id = ?", (int(row["id"]),)).fetchone()
 
         if not updated:
             raise RuntimeError(f"Failed to update trail: {trail_name}")
         return self._trail_from_row(updated)
+
+    def list_tags(self) -> list[dict]:
+        with self._connect() as conn:
+            return tag_table.list_tags(conn)
+
+    def rename_tag(self, old: str, new: str) -> int:
+        with self._connect() as conn:
+            return tag_table.rename_tag(conn, old, new)
 
     def get_stats(self) -> TrailStats:
         with self._connect() as conn:
@@ -924,7 +951,6 @@ class SQLiteTrailsRepository:
             id=int(row["id"]),
             name=str(row["name"]),
             activity_type=str(row["activity_type"]),
-            trail_type=row["trail_type"],
             url=row["url"],
             description=row["description"],
             distance_km=row["distance_km"],
@@ -938,6 +964,7 @@ class SQLiteTrailsRepository:
             garmin_course_url=row["garmin_course_url"],
             last_executed_on=str(last_executed_on) if last_executed_on is not None else None,
             shade_pct=row["shade_pct"] if "shade_pct" in keys else None,
+            tags=json.loads(row["tags"]) if "tags" in keys else [],
         )
 
     def _impression_from_row(self, row: sqlite3.Row) -> ImpressionRecord:

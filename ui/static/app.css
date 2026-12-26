@@ -130,15 +130,23 @@ aside h2 { font-size: .75rem; text-transform: uppercase; letter-spacing: 1px; co
 .card.selected { border-color: var(--green); box-shadow: 0 0 0 2px var(--green-mid); }
 .trail-table tbody tr.selected { background: var(--green-light); }
 .card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.12); transform: translateY(-1px); }
-.card-header { padding: 13px 15px 9px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.card-header { padding: 13px 15px 9px; }
 .card-title { font-size: .95rem; font-weight: 700; line-height: 1.3; }
-.card-type {
-  font-size: .68rem; padding: 3px 7px; border-radius: 20px; white-space: nowrap; flex-shrink: 0;
-  font-weight: 600; letter-spacing: .3px;
-}
-.type-traumschleife { background: var(--green-light); color: var(--green); }
-.type-auto-pedestre { background: var(--sky); color: #1a6fa8; }
-.type-other { background: var(--brown-light); color: var(--brown); }
+/* ── Tags ── */
+.tag { display: inline-block; padding: 3px 9px; border: none; border-radius: 12px; font: inherit; font-size: .72rem; font-weight: 600; line-height: 1.4; }
+.tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.tags.small { margin-top: 3px; }
+.tags.small .tag { font-size: .65rem; padding: 1px 7px; }
+.tag-filter { display: flex; flex-wrap: wrap; gap: 6px; max-height: 190px; overflow-y: auto; }
+.tag-choice { padding: 6px 10px; border: none; border-radius: 15px; font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; }
+.tag-choice span { margin-left: 6px; font-weight: 400; opacity: .75; }
+.tag-choice[aria-pressed="true"] { background: var(--green); color: #fff; }
+.tag-editor .tag { padding: 6px 11px; border-radius: 15px; font-size: .82rem; cursor: pointer; }
+.tag-chosen, .tag-suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag-chosen:not(:empty) { margin-bottom: 8px; }
+.tag-suggestions:not(:empty) { margin-top: 8px; }
+.tag-suggestions .tag { opacity: .8; }
+.tag-editor input { width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 1rem; }
 
 .card-meta { padding: 0 15px 11px; display: grid; grid-template-columns: 1fr 1fr; gap: 5px 12px; }
 .meta-item { display: flex; align-items: center; gap: 5px; font-size: .8rem; color: var(--text-muted); }
@@ -173,7 +181,6 @@ aside h2 { font-size: .75rem; text-transform: uppercase; letter-spacing: 1px; co
 .trail-table td.name-cell { font-weight: 600; }
 .trail-table td.num { text-align: right; white-space: nowrap; color: var(--text); }
 .trail-table td.num.muted { color: var(--text-muted); }
-.row-badge { display: inline-block; font-size: .63rem; padding: 2px 6px; border-radius: 10px; font-weight: 600; white-space: nowrap; margin-top: 2px; }
 .row-actions { display: flex; gap: 4px; justify-content: flex-end; white-space: nowrap; }
 .trail-table .star { color: #f5a623; font-weight: 700; }
 
