@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🐻 TrailBear
+<img src="ui/static/icons/logo.svg" width="180" alt="TrailBear logo: a bear looks over a hill with a winding trail">
+
+# TrailBear
 
 **Your own collection of hiking trails: with maps, elevation profiles and a shade forecast for hot days. Self-hosted, and ready for your AI assistant.**
 

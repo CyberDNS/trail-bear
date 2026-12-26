@@ -24,7 +24,7 @@ header {
   position: sticky; top: 0; z-index: 100;
 }
 header h1 { font-size: 1.4rem; font-weight: 700; letter-spacing: -.5px; white-space: nowrap; }
-header .logo { font-size: 1.6rem; flex-shrink: 0; }
+header .logo { width: 44px; height: 44px; flex-shrink: 0; }
 header .stats-bar { margin-left: auto; display: flex; gap: 16px; font-size: .82rem; opacity: .92; }
 header .stat { text-align: center; }
 header .stat span { display: block; font-weight: 700; font-size: 1rem; }
@@ -237,7 +237,7 @@ a.map-popup { display: block; color: var(--text); font-size: .82rem; line-height
   /* Header — compact */
   header { padding: 0 14px; gap: 8px; }
   header h1 { font-size: 1.1rem; }
-  header .logo { font-size: 1.4rem; }
+  header .logo { width: 40px; height: 40px; }
   header .stats-bar { gap: 10px; font-size: .72rem; }
   header .stat span { font-size: .9rem; }
   /* Hide "to do" stat to save space */
