@@ -70,6 +70,10 @@
 .tv-title { font-size: 1.35rem; line-height: 1.25; letter-spacing: -.2px; overflow-wrap: anywhere; }
 .tv-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; font-size: .88rem; color: var(--text-muted); }
 
+.tv-tags { margin-top: 10px; align-items: center; }
+.tag-add { min-width: 30px; padding: 4px 10px; border: 1px dashed #b5c4bb; border-radius: 14px; background: none; color: var(--green); font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; }
+#tvTagEditor:not(:empty) { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--tv-soft); }
+
 .tv-stats { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px; margin: 20px 0; }
 .tv-stats strong { display: block; font-size: 1.15rem; white-space: nowrap; }
 .tv-stats span { font-size: .78rem; color: var(--text-muted); }
@@ -109,6 +113,14 @@
 .pf-line { fill: none; stroke: var(--green); stroke-width: 2; stroke-linejoin: round; }
 #pfCursor line { stroke: var(--text); }
 #pfCursor circle { fill: var(--text); stroke: #fff; stroke-width: 2; }
+#pfDone { fill: #fff; opacity: .6; }
+.pf-progress { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 10px 14px; border-radius: 12px; background: var(--green-light); }
+.pf-progress p { font-size: .9rem; }
+.pf-progress strong { font-variant-numeric: tabular-nums; }
+.pf-progress div strong { display: block; font-size: 1.1rem; white-space: nowrap; }
+.pf-progress span { font-size: .78rem; color: var(--text-muted); }
+.pf-progress button { width: 40px; height: 40px; flex-shrink: 0; border: none; border-radius: 50%; background: #fff; color: var(--green); font-size: 1.1rem; cursor: pointer; }
+.pf-progress button[aria-pressed="true"] { background: var(--green); color: #fff; }
 .pf-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 8px; font-size: .85rem; color: var(--text-muted); }
 .pf-legend strong { color: var(--text); margin-right: auto; }
 .pf-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }

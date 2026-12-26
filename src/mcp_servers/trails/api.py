@@ -20,7 +20,7 @@ def make_api(repo: TrailsRepository, tracks: TrackStore, lifespan=None) -> FastA
     class TrailCreate(BaseModel):
         name: str = Field(..., min_length=2)
         activity_type: str = "hiking"
-        trail_type: str | None = None
+        tags: list[str] = []
         url: str | None = None
         description: str | None = None
         distance_km: float | None = Field(default=None, ge=0)
@@ -34,7 +34,7 @@ def make_api(repo: TrailsRepository, tracks: TrackStore, lifespan=None) -> FastA
 
     class TrailUpdate(BaseModel):
         new_name: str | None = Field(default=None, min_length=2)
-        trail_type: str | None = None
+        tags: list[str] | None = None
         url: str | None = None
         description: str | None = None
         distance_km: float | None = Field(default=None, ge=0)
@@ -71,7 +71,7 @@ def make_api(repo: TrailsRepository, tracks: TrackStore, lifespan=None) -> FastA
             "id": t.id,
             "name": t.name,
             "activity_type": t.activity_type,
-            "trail_type": t.trail_type,
+            "tags": t.tags,
             "url": t.url,
             "description": t.description,
             "distance_km": t.distance_km,
@@ -120,7 +120,7 @@ def make_api(repo: TrailsRepository, tracks: TrackStore, lifespan=None) -> FastA
         max_ascend_m: int | None = None,
         min_drive_duration_min: float | None = None,
         max_drive_duration_min: float | None = None,
-        trail_type: str | None = None,
+        tags: list[str] = Query(default=[], description="Only trails that have all of these tags"),
         min_shade_pct: int | None = None,
         max_shade_pct: int | None = None,
         limit: int = Query(default=200, ge=1, le=1000),
@@ -144,7 +144,7 @@ def make_api(repo: TrailsRepository, tracks: TrackStore, lifespan=None) -> FastA
             max_ascend_m=max_ascend_m,
             min_drive_duration_min=min_drive_duration_min,
             max_drive_duration_min=max_drive_duration_min,
-            trail_type=trail_type,
+            tags=tags,
             min_shade_pct=min_shade_pct,
             max_shade_pct=max_shade_pct,
         )
@@ -165,7 +165,7 @@ def make_api(repo: TrailsRepository, tracks: TrackStore, lifespan=None) -> FastA
             sort_by=None, search=None, date_from=None, date_to=None,
             min_length_km=None, max_length_km=None, min_hike_duration_min=None,
             max_hike_duration_min=None, min_ascend_m=None, max_ascend_m=None,
-            min_drive_duration_min=None, max_drive_duration_min=None, trail_type=None,
+            min_drive_duration_min=None, max_drive_duration_min=None,
         )
         # find by id since we don't have get_by_id — use get_by_name fallback via full scan
         trail = repo.get_trail_by_id(trail_id)
@@ -182,7 +182,7 @@ def make_api(repo: TrailsRepository, tracks: TrackStore, lifespan=None) -> FastA
         updates: dict = {}
         if body.new_name is not None:
             updates["name"] = body.new_name
-        for field in ("trail_type", "url", "description", "distance_km", "hike_duration_min",
+        for field in ("tags", "url", "description", "distance_km", "hike_duration_min",
                        "elevation_gain_m", "elevation_loss_m", "drive_distance_km",
                        "drive_time_min", "gpx_url", "garmin_course_url"):
             if field in body.model_fields_set:
@@ -205,6 +205,26 @@ def make_api(repo: TrailsRepository, tracks: TrackStore, lifespan=None) -> FastA
             raise HTTPException(status_code=404, detail="Trail not found")
         repo.delete_trail(trail_id)
         tracks.delete(trail_id)
+
+    # ── Tags ──────────────────────────────────────────────────────────────────
+
+    class TagRename(BaseModel):
+        old: str
+        new: str = Field(..., min_length=1)
+
+    @api.get("/api/tags")
+    def list_tags():
+        """All tags in use, with the number of trails."""
+        items = repo.list_tags()
+        return {"count": len(items), "items": items}
+
+    @api.post("/api/tags/rename")
+    def rename_tag(body: TagRename):
+        """Rename a tag on all trails. If the new one exists already, both become one."""
+        try:
+            return {"trails": repo.rename_tag(body.old, body.new)}
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
 
     # ── Tracks (maps) ─────────────────────────────────────────────────────────
 

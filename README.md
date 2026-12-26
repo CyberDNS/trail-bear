@@ -18,10 +18,12 @@
 
 - 🗺️ **All trails on one map.** See what you have hiked and what is still to do. Zoom in to see the routes.
 - ⛰️ **Elevation profile linked to the map.** Point at a climb and see where it is, or the other way round.
+- 📍 **Where am I?** See yourself on the map, and on the trail: distance done and to go, and the ascent still to come.
 - 🌳 **Shade in summer.** TrailBear calculates how much of a trail lies in the shade of trees, and where. Sort your trails by it on a hot day.
 - 📥 **GPX included.** Tracks are downloaded from a link or uploaded, and kept. Send them from your phone to an app such as Garmin Connect.
 - 📓 **Hiking log.** Dates, ratings, weather and notes for every hike.
-- 🔎 **Find the right trail.** Filter by distance, ascent, drive time, shade and more.
+- 🏷️ **Tags.** Mark trails with your own words, such as *river* or *with kids*, and combine them in the filter.
+- 🔎 **Find the right trail.** Filter by tags, distance, ascent, drive time, shade and more.
 - 🤖 **MCP server.** Ask Claude or another assistant: *"Which trail under an hour's drive has at least 80 % shade?"*
 - 🏠 **Yours.** One container and one SQLite file. No account, no cloud.
 
@@ -78,6 +80,7 @@ Then just ask:
 |---|---|
 | `list_trails`, `get_trail` | Search, filter and sort trails, see one in detail |
 | `add_trail`, `edit_trail` | Add or change a trail |
+| `list_tags`, `rename_tag` | The tags in use; rename one on all trails, or merge two |
 | `upload_trail_gpx` | Store a route from GPX text or `lat,lon,elevation` lines |
 | `set_trail_garmin_course` | Link a Garmin Connect course |
 | `import_trails_from_asset` | Import a list of trails, by default the sample |
@@ -101,6 +104,10 @@ the path at midday in July. It uses the
 and the World Resources Institute, with a resolution of 1 m. This takes 5 to 20
 seconds per trail, in the background. Buildings, hills, and trees felled since
 about 2020 are not considered.
+
+**Your position** is only used in your browser and never sent to the server. Browsers
+allow it over HTTPS only. The page has to stay open while you walk; phones pause it
+when the screen is off and continue afterwards.
 
 **Sending GPX files** from the phone to another app needs HTTPS and a browser that
 can share files. Otherwise the file is downloaded.

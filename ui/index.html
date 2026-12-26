@@ -45,13 +45,8 @@
       </select>
     </div>
     <div class="filter-group">
-      <label>Trail type</label>
-      <select id="fTrailType">
-        <option value="">All</option>
-        <option value="Traumschleife">Traumschleife</option>
-        <option value="Auto-Pedestre">Auto-Pédestre</option>
-        <option value="Other">Other</option>
-      </select>
+      <label>Tags</label>
+      <div class="tag-filter" id="fTags"></div>
     </div>
     <div class="filter-group">
       <label>Hiked?</label>
@@ -102,6 +97,7 @@
   <main>
     <div class="toolbar">
       <span class="count" id="trailCount">Loading…</span>
+      <button class="clear-filters" id="clearFilters" onclick="resetFilters()" title="Remove all filters" hidden></button>
       <div class="toolbar-right">
         <select class="sort-select" id="sortBy" onchange="loadTrails()">
           <option value="">Name</option>
@@ -114,7 +110,7 @@
           <option value="shade_asc">Least shade</option>
         </select>
         <button class="btn-filter-toggle" id="filterToggleBtn" onclick="toggleFilters()" title="Toggle filters">
-          ⚙ Filters
+          ⚙ Filters <span class="filter-count" id="filterCount"></span>
         </button>
         <div class="view-toggle">
           <button class="view-btn" id="btnCards" onclick="setView('cards')" title="Card view">⊞</button>
@@ -148,7 +144,7 @@
           <label>Name *</label>
           <input type="text" name="name" required minlength="2">
         </div>
-        <div class="field">
+        <div class="field full">
           <label>Activity type</label>
           <select name="activity_type">
             <option value="hiking">Hiking</option>
@@ -158,14 +154,9 @@
             <option value="road">Road</option>
           </select>
         </div>
-        <div class="field">
-          <label>Trail type</label>
-          <select name="trail_type">
-            <option value="">—</option>
-            <option value="Traumschleife">Traumschleife</option>
-            <option value="Auto-Pedestre">Auto-Pédestre</option>
-            <option value="Other">Other</option>
-          </select>
+        <div class="field full">
+          <label>Tags</label>
+          <div id="formTags"></div>
         </div>
         <div class="field">
           <label>Distance (km)</label>
@@ -237,8 +228,10 @@
 </section>
 
 <script src="static/leaflet/leaflet.js"></script>
+<script src="static/tags.js"></script>
 <script src="static/trail.js"></script>
 <script src="static/profile.js"></script>
+<script src="static/gps.js"></script>
 <script src="static/app.js"></script>
 </body>
 </html>

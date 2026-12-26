@@ -87,7 +87,7 @@ def test_store_filter_and_invalidate(tmp_path, monkeypatch):
         defaults = dict.fromkeys(
             "activity_type only_hiked rated sort_by search date_from date_to min_length_km max_length_km "
             "min_hike_duration_min max_hike_duration_min min_ascend_m max_ascend_m min_drive_duration_min "
-            "max_drive_duration_min trail_type".split()
+            "max_drive_duration_min".split()
         )
         return [t.name for t in repo.list_trails(limit=10, offset=0, **{**defaults, **filters})]
 
